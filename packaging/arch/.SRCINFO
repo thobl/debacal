@@ -30,6 +30,6 @@ pkgbase = debacal
 	optdepends = kwallet: secure password storage in Plasma
 	optdepends = python-dbus: KWallet keyring backend support
 	source = debacal-0.1.12.tar.gz::https://github.com/thobl/debacal/releases/download/v0.1.12/debacal-0.1.12.tar.gz
-	sha256sums = a23e93155523a82bea1e19d4edce497929beb46cc29925a2b6bb896a519937fa
+	sha256sums = 302c75495477131d4c6d23304d09668563f847897c2a460d747b0bcccf8f5649
 
 pkgname = debacal

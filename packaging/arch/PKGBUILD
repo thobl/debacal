@@ -27,7 +27,7 @@ optdepends=(
 )
 source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/${pkgname}-${pkgver}.tar.gz")
 # Filled from the final release source archive; this recipe is excluded from it.
-sha256sums=('a23e93155523a82bea1e19d4edce497929beb46cc29925a2b6bb896a519937fa')
+sha256sums=('302c75495477131d4c6d23304d09668563f847897c2a460d747b0bcccf8f5649')
 
 build() {
   cd "${srcdir}/${pkgname}-${pkgver}"
