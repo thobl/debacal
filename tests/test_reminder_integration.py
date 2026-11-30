@@ -177,6 +177,14 @@ def test_following_split_and_confirmed_alternative_deliver_to_one_owner(tmp_path
         save_reminder_preferences(writer, ReminderPreferences(enabled=True), now=clock.now())
         with running(path, clock) as (owner, delivery, page), running(path, clock) as (peer, other, peer_page):
             assert not page() and not peer_page()
+            # Thread start order does not determine which controller wins the
+            # profile lock. Exercise the workflow through the elected owner.
+            wait_for(lambda: delivery.started or other.started)
+            assert delivery.started != other.started
+            if other.started:
+                owner, peer = peer, owner
+                delivery, other = other, delivery
+                page, peer_page = peer_page, page
             clock.time = BASE
             owner.reload_settings()
             wait_for(lambda: delivery.sent)
