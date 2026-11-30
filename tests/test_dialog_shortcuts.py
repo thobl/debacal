@@ -2,6 +2,7 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import gc
+import weakref
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -14,6 +15,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
 from debacal.event_dialog import EventDialog
+from debacal.dialog_base import install_dialog_keyboard
 from debacal.dialogs import CalendarDialog
 from debacal.models import Calendar, Event
 from debacal.preferences import Preferences
@@ -173,9 +175,33 @@ def test_explicit_dialog_key_combination_wins_over_a_printable_layout_alias(desk
 
 def test_unused_dialogs_can_be_collected_without_qt_callback_errors(desktop):
     app, _ = desktop
+    references = []
     for _ in range(6):
         dialog = CalendarDialog(allow_remote=False)
+        references.append(weakref.ref(dialog))
         dialog.close()
         del dialog
+    # The parent owns its keyboard helper. Neither the helper nor its bound
+    # primary action should retain the native dialog until cyclic GC runs.
+    assert all(reference() is None for reference in references)
+    gc.collect()
+    app.processEvents()
+
+
+def test_native_dialog_action_does_not_retain_its_parent(desktop):
+    app, show = desktop
+    dialog = QDialog()
+    install_dialog_keyboard(dialog, dialog.accept)
+    show(dialog)
+    QTest.keyClick(dialog, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    # The fixture owns shown dialogs; check a separate never-shown one without
+    # that intentional owner, including the bound builtin QDialog.accept slot.
+    unused = QDialog()
+    install_dialog_keyboard(unused, unused.accept)
+    reference = weakref.ref(unused)
+    unused.close()
+    del unused
+    assert reference() is None
     gc.collect()
     app.processEvents()

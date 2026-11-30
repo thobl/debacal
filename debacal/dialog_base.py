@@ -1,4 +1,6 @@
 """Shared keyboard behavior and small controls for native dialogs."""
+import weakref
+
 from PySide6.QtCore import Qt, QEvent, QObject
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (QApplication, QDialog, QLabel, QWidget, QTextEdit, QPlainTextEdit, QPushButton, QCheckBox,
@@ -65,7 +67,20 @@ class DialogKeyboard(QObject):
     """
     def __init__(self, dialog, primary, *, reserved=(), field_widgets=()):
         super().__init__(dialog)
-        self.dialog, self.primary = dialog, primary
+        # The dialog owns this QObject. Strong references back to the parent,
+        # including its bound action, make native widget destruction depend on
+        # cyclic GC, which can collect an active Python event-filter wrapper.
+        self._dialog_ref = weakref.ref(dialog)
+        if getattr(primary, '__self__', None) is dialog:
+            try:
+                self._primary = weakref.WeakMethod(primary)
+            except TypeError:
+                # Native Qt slots (such as QDialog.accept) are bound builtins,
+                # not Python methods accepted by WeakMethod.
+                owner, name = weakref.ref(dialog), primary.__name__
+                self._primary = lambda: getattr(owner(), name, None)
+        else:
+            self._primary = lambda: primary
         self.reserved = {key for value in reserved for key in shortcut_keys(value)}
         self.field_widgets = tuple(field_widgets)
         self._watching = False
@@ -76,6 +91,10 @@ class DialogKeyboard(QObject):
         if dialog.isVisible():
             self._watch(True)
         self.refresh_tooltips()
+
+    @property
+    def dialog(self):
+        return self._dialog_ref()
 
     def _watch(self, visible):
         if visible != self._watching:
@@ -158,7 +177,9 @@ class DialogKeyboard(QObject):
                 spin = target if isinstance(target, QAbstractSpinBox) else target.parentWidget() if target else None
                 if isinstance(spin, QAbstractSpinBox):
                     spin.interpretText()
-                self.primary()
+                primary = self._primary()
+                if primary is not None:
+                    primary()
             event.accept()
             return True
         # QDialog has hard-coded Escape/default-button fallbacks. Do not let
@@ -179,7 +200,6 @@ def install_dialog_keyboard(dialog, primary, *, reserved=(), field_widgets=()):
 class FormDialog(QDialog):
     """Native form navigation with one explicit primary action."""
     def configure_keyboard(self, fields, buttons, primary, reserved=()):
-        self._primary_action = primary
         self._validation_field = None
         for field in [*fields, *buttons]:
             if isinstance(field, (QTextEdit, QPlainTextEdit)):
