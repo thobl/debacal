@@ -83,6 +83,21 @@ def test_sparse_pair_uses_balanced_halves_after_four_event_overlap(canvases, day
     assert_separate_and_hittable(widget)
 
 
+@pytest.mark.parametrize('day_count', [1, 7], ids=['day', 'week'])
+def test_dense_middle_does_not_pin_first_event_to_a_quarter(canvases, day_count):
+    ranges = [(13, 14.5), (14, 15.5), (14.75, 15.75),
+              (15, 16), (15, 16), (15.75, 17.25), (16.5, 18.5)]
+    events = [event(str(index), start, end) for index, (start, end) in enumerate(ranges)]
+    days = [(FIRST + timedelta(days=index)).date() for index in range(day_count)]
+    widget = canvases(events, days)
+    column_width = (widget.width() - widget.gutter) / day_count
+    rectangles = {item.id: rect for rect, item in widget.rects()}
+    expected = [.75, .25, .25, .25, .25, .5, .5]
+    assert [rectangles[str(index)].width() for index in range(7)] == pytest.approx(
+        [column_width * share - 6 for share in expected])
+    assert_separate_and_hittable(widget)
+
+
 def test_short_events_use_their_painted_height_for_collisions(canvases):
     # Their stored intervals do not overlap, but the minimum-size boxes do.
     events = [event('point', 9, 9), event('short', 9 + 5 / 60, 9 + 10 / 60),

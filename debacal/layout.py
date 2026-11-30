@@ -122,7 +122,7 @@ def _next_level(widths, fixed, following, previous):
     return previous
 
 
-def _balanced_widths(following, preceding, columns):
+def _balanced_widths(following, preceding, columns, *, unit_paths=None):
     size = len(following)
     level = 1 / columns
     widths = [level] * size
@@ -130,8 +130,13 @@ def _balanced_widths(following, preceding, columns):
     # Raise widths equally, freezing the events on full paths before sharing
     # further space. This gives halves to a sparse pair rather than letting the
     # event visited first claim most of their shared space.
-    for _ in range(2):
-        prefix, suffix = _paths(widths, following)
+    for stage in range(2):
+        if stage == 0 and unit_paths is not None:
+            # The pruning pass already found unit-weight path lengths. With
+            # all initial widths equal to 1/K these are also the weighted paths.
+            prefix, suffix = ([value / columns for value in values] for values in unit_paths)
+        else:
+            prefix, suffix = _paths(widths, following)
         fixed = [frozen or left + right - width >= 1 - 1e-12
                  for frozen, left, right, width in zip(fixed, prefix, suffix, widths)]
         isolated = [node for node in range(size) if not fixed[node]
@@ -181,57 +186,119 @@ def _balanced_widths(following, preceding, columns):
     return left, [end - start for start, end in zip(left, right)]
 
 
+def _peak_colorings(component, columns):
+    """Color independently on either side of a maximum-overlap clique.
+
+    A whole-lane permutation cannot change which earlier/later events share a
+    lane. Anchoring at a full clique avoids that chronological coupling while
+    still using exactly the minimum number of lanes.
+    """
+    # The first use of the highest lane marks the first full clique in the
+    # original chronological coloring: all lower lanes were occupied then.
+    pivot = next(start for start, _end, _id, lane in component if lane == columns - 1)
+    clique = [index for index, (start, end, _id, _lane) in enumerate(component) if start <= pivot < end]
+    future = [(start, end, index) for index, (start, end, _id, _lane) in enumerate(component) if start > pivot]
+    past = sorted((-end, -start, index) for index, (start, end, _id, _lane) in enumerate(component)
+                  if end <= pivot)
+    orders = [sorted(clique, key=lambda index: (component[index][0], -component[index][1], component[index][2])),
+              sorted(clique, key=lambda index: (-component[index][1], component[index][0], component[index][2]))]
+    for number, order in enumerate(orders):
+        if number and order == orders[0]:
+            continue
+        colors = [-1] * len(component)
+        for lane, index in enumerate(order):
+            colors[index] = lane
+        for intervals, occupied in (
+                (future, [(component[index][1], lane) for lane, index in enumerate(order)]),
+                (past, [(-component[index][0], lane) for lane, index in enumerate(order)])):
+            heapq.heapify(occupied)
+            free = []
+            for start, end, index in intervals:
+                while occupied and occupied[0][0] <= start:
+                    _end, lane = heapq.heappop(occupied)
+                    heapq.heappush(free, lane)
+                lane = heapq.heappop(free)
+                colors[index] = lane
+                heapq.heappush(occupied, (end, lane))
+        yield colors
+
+
+def _lane_candidates(component, columns):
+    original = [lane for _start, _end, _id, lane in component]
+    yield original
+    longest = [0.0] * columns
+    for start, end, _id, lane in component:
+        longest[lane] = max(longest[lane], end - start)
+    order = sorted(range(columns), key=lambda lane: (-longest[lane], lane))
+    ranks = [0] * columns
+    for lane, previous in enumerate(order):
+        ranks[previous] = lane
+    yield [ranks[lane] for lane in original]
+    yield from _peak_colorings(component, columns)
+
+
+def _lane_constraints(lane_for, columns, endpoints):
+    lanes = [[] for _ in range(columns)]
+    for index, lane in enumerate(lane_for):
+        lanes[lane].append(index)
+    nodes = [index for lane in lanes for index in lane]
+    ranks = [0] * len(nodes)
+    for node, index in enumerate(nodes):
+        ranks[index] = node
+    following = [[] for _ in nodes]
+    preceding = [[] for _ in nodes]
+    active = _ActiveLanes(columns)
+
+    def connect(first, second):
+        if first != -1 and second != -1:
+            following[first].append(second)
+            preceding[second].append(first)
+
+    # Adjacent active lanes imply all overlapping-pair constraints. Each
+    # endpoint adds at most two edges, even in a fully dense calendar.
+    for _coordinate, kind, index in endpoints:
+        lane, node = lane_for[index], ranks[index]
+        before, after = active.neighbors(lane)
+        if kind:
+            connect(before, node)
+            connect(node, after)
+            active.set(lane, node)
+        else:
+            connect(before, after)
+            active.set(lane, -1)
+    return nodes, following, preceding
+
+
 def _component_layout(component, columns):
     if columns <= 2 or len(component) == columns:
         return [Placement(identifier, column / columns, 1 / columns)
                 for _start, _end, identifier, column in component]
 
-    lanes = [[] for _ in range(columns)]
-    for index, (_start, _end, _identifier, column) in enumerate(component):
-        lanes[column].append(index)
     endpoints = sorted((coordinate, kind, index) for index, (start, end, _id, _column) in enumerate(component)
                        for coordinate, kind in ((start, 1), (end, 0)))
-    anchor_order = sorted(range(columns), key=lambda column: (
-        -max(component[index][1] - component[index][0] for index in lanes[column]), column))
     best = None
-    orders = [list(range(columns))]
-    if anchor_order != orders[0]:
-        orders.append(anchor_order)
-    # Compare chronological lane order with long spanning events at an edge.
-    # Either can release more space, depending on which side of a busy section
-    # the sparse events occur. Two candidates still give bounded linear work.
-    for order in orders:
-        nodes = [index for column in order for index in lanes[column]]
-        ranks = [0] * len(component)
-        lane_for = [0] * len(component)
-        for lane, original in enumerate(order):
-            for index in lanes[original]:
-                lane_for[index] = lane
-        for node, index in enumerate(nodes):
-            ranks[index] = node
-        following = [[] for _ in component]
-        preceding = [[] for _ in component]
-        active = _ActiveLanes(columns)
-
-        def connect(first, second):
-            if first != -1 and second != -1:
-                following[first].append(second)
-                preceding[second].append(first)
-
-        # Only adjacent active lanes need an edge: all other simultaneously
-        # overlapping pairs are ordered by paths through those neighbors.
-        # Each endpoint adds at most two edges, even in a fully dense calendar.
-        for _coordinate, kind, index in endpoints:
-            lane, node = lane_for[index], ranks[index]
-            before, after = active.neighbors(lane)
-            if kind:
-                connect(before, node)
-                connect(node, after)
-                active.set(lane, node)
-            else:
-                connect(before, after)
-                active.set(lane, -1)
-        left, widths = _balanced_widths(following, preceding, columns)
+    seen = set()
+    # Keep the previous candidates and add two peak-anchored colorings. A
+    # constant-size search improves horizontal order without factorial work.
+    for lane_for in _lane_candidates(component, columns):
+        signature = tuple(lane_for)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        nodes, following, preceding = _lane_constraints(lane_for, columns, endpoints)
+        unit_paths = None
+        if best is not None:
+            before, after = _paths([1] * len(nodes), following)
+            unit_paths = before, after
+            # Widths never go below 1/K. A path of length d through an event
+            # therefore limits its width to 1-(d-1)/K. Skip candidates whose
+            # optimistic score cannot beat the completed layout. The epsilon
+            # keeps floating-point rounding from discarding a better candidate.
+            upper = sum(math.log(1 - (left + right - 2) / columns + 1e-12)
+                        for left, right in zip(before, after))
+            if upper <= best[0] + 1e-10:
+                continue
+        left, widths = _balanced_widths(following, preceding, columns, unit_paths=unit_paths)
         # More width improves the score; for the same total width, equal shares
         # score above an unnecessarily narrow/wide pair (log is concave).
         score = sum(math.log(width) for width in widths)
@@ -262,7 +329,7 @@ def layout_events(events: Iterable[CalendarInterval], *, window_start: datetime 
 
     Sorting and ordered lane operations take O(n log n) time and O(n) memory.
     The overlap graph uses only adjacent-lane constraints (at most 4n edges),
-    not every overlapping pair. Two candidate lane orders and bounded filling
+    not every overlapping pair. Four candidate colorings and bounded filling
     passes improve balance without an unbounded optimization loop. The final
     rectangles are maximal for their chosen order, rather than an unrestricted
     global optimum over every possible rearrangement.

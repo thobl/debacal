@@ -99,6 +99,20 @@ def test_staggered_ends_release_increasing_width_without_extra_filling_rounds():
         [(index + 1) / 6 for index in range(5)])
 
 
+@pytest.mark.parametrize('reverse_time', [False, True])
+def test_horizontal_order_can_free_both_ends_of_a_crowded_group(reverse_time):
+    ranges = [(13, 14.5), (14, 15.5), (14.75, 15.75),
+              (15, 16), (15, 16), (15.75, 17.25), (16.5, 18.5)]
+    if reverse_time:
+        ranges = [(24 - end, 24 - start) for start, end in ranges]
+    events = [event(str(index), start, end) for index, (start, end) in enumerate(ranges)]
+    placements = layout_events(events)
+    widths = {value.event_id: value.width for value in placements}
+    assert [widths[str(index)] for index in range(7)] == pytest.approx(
+        [.75, .25, .25, .25, .25, .5, .5])
+    assert layout_events(reversed(events)) == placements
+
+
 def test_random_interval_layouts_are_deterministic_collision_free_and_horizontally_maximal():
     rng = random.Random(51023)
     for _ in range(250):
@@ -109,9 +123,12 @@ def test_random_interval_layouts_are_deterministic_collision_free_and_horizontal
         rng.shuffle(events)
         assert layout_events(events) == placements
         lookup = {value.event_id: value for value in placements}
+        concurrency = max(sum(other_start <= start < other_end for other_start, other_end in ranges)
+                          for start, _end in ranges)
         for index, (start, end) in enumerate(ranges):
             placed = lookup[str(index)]
             assert placed.left >= -1e-10 and placed.width > 0
+            assert placed.width >= 1 / concurrency - 1e-10
             right = placed.left + placed.width
             assert right <= 1 + 1e-10
             left_limit, right_limit = 0, 1
@@ -133,9 +150,9 @@ def test_dense_overlap_constraints_stay_linear_rather_than_enumerating_all_pairs
     original = layout._balanced_widths
     sizes = []
 
-    def record(following, preceding, columns):
+    def record(following, preceding, columns, **kwargs):
         sizes.append((len(following), sum(map(len, following))))
-        return original(following, preceding, columns)
+        return original(following, preceding, columns, **kwargs)
 
     # A large clique plus continuing events avoids the uniform-clique shortcut.
     events = [event(str(index), 0, 2 + index / 1000) for index in range(1000)]
@@ -143,7 +160,8 @@ def test_dense_overlap_constraints_stay_linear_rather_than_enumerating_all_pairs
     with patch.object(layout, '_balanced_widths', side_effect=record):
         placements = layout_events(events)
     assert len(placements) == len(events)
-    assert sizes and all(edges <= 4 * vertices for vertices, edges in sizes)
+    assert 1 <= len(sizes) <= 4
+    assert all(edges <= 4 * vertices for vertices, edges in sizes)
 
 
 if __name__ == "__main__":

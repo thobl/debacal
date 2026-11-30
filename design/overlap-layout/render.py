@@ -63,17 +63,19 @@ def baseline_layout(ref):
     exec(compile(source, f'<{ref}:debacal/layout.py>', 'exec'), module.__dict__)
 
     def adapted(*args, **kwargs):
-        return [types.SimpleNamespace(event_id=value.event_id, left=value.column / value.columns,
-                                      width=1 / value.columns) for value in module.layout_events(*args, **kwargs)]
+        return [value if hasattr(value, 'left') else types.SimpleNamespace(
+                    event_id=value.event_id, left=value.column / value.columns, width=1 / value.columns)
+                for value in module.layout_events(*args, **kwargs)]
 
     return adapted
 
 
-def canvas_image(app, events, layout):
+def canvas_image(app, events, layout, *, hours=(8, 14)):
     widget = CalendarCanvas()
     widget.fixed_all_day = True
     widget.set_preferences(Preferences(locale_name='en_GB', time_format='24h'))
-    widget.start_hour, widget.end_hour, widget.hour_height = 8, 14, 54
+    widget.start_hour, widget.end_hour = hours
+    widget.hour_height = 54
     widget.setMinimumHeight(0)
     widget.resize(568, 350)
     with patch.object(calendar_widgets, 'layout_events', layout), \
@@ -89,12 +91,12 @@ def canvas_image(app, events, layout):
     return image
 
 
-def render(app, case, baseline):
+def render(app, case, baseline, *, hours=(8, 14)):
     slug, title, detail, ranges = case
     events = [Event(str(index), source, name, START + timedelta(hours=start), START + timedelta(hours=end))
               for index, (start, end, name, source) in enumerate(ranges)]
     current = calendar_widgets.layout_events
-    before, after = canvas_image(app, events, baseline), canvas_image(app, events, current)
+    before, after = (canvas_image(app, events, layout, hours=hours) for layout in (baseline, current))
     result = QImage(1200, 458, QImage.Format.Format_ARGB32)
     result.fill(QColor('#f0f3f6'))
     painter = QPainter(result)
@@ -115,6 +117,21 @@ def render(app, case, baseline):
     print(target.relative_to(ROOT))
 
 
+def write_gallery(baseline_ref='v0.1.10', ordering_baseline='v0.1.11'):
+    figures = '\n'.join(f'<figure><img src="{slug}.png" alt="{html.escape(title)}"></figure>'
+                        for slug, title, _detail, _ranges in CASES)
+    if (OUTPUT / 'dense-middle.png').is_file():
+        figures += ('<h2>Ordering refinement</h2><p>Baseline: '
+                    + html.escape(ordering_baseline) + '.</p><figure><img src="dense-middle.png" '
+                    'alt="A dense middle with room at both ends"></figure>')
+    (OUTPUT / 'index.html').write_text('<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<title>Debacal overlap layout</title><style>body{max-width:1200px;margin:24px auto;'
+        'font:16px system-ui;background:#e7ecef;color:#27313a}h1,h2,p{margin:16px 24px}'
+        'figure{margin:24px 0}img{display:block;width:100%;height:auto}</style>'
+        '<h1>Timed-event widths: before and after</h1><p>Actual day canvases with synthetic events. '
+        f'Baseline: {html.escape(baseline_ref)}.</p>{figures}</html>', encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline-ref', default='v0.1.10')
@@ -124,14 +141,7 @@ def main():
     baseline = baseline_layout(args.baseline_ref)
     for case in CASES:
         render(app, case, baseline)
-    figures = '\n'.join(f'<figure><img src="{slug}.png" alt="{html.escape(title)}"></figure>'
-                        for slug, title, _detail, _ranges in CASES)
-    (OUTPUT / 'index.html').write_text('<!doctype html><html lang="en"><meta charset="utf-8">'
-        '<title>Debacal overlap layout</title><style>body{max-width:1200px;margin:24px auto;'
-        'font:16px system-ui;background:#e7ecef;color:#27313a}h1,p{margin:16px 24px}'
-        'figure{margin:24px 0}img{display:block;width:100%;height:auto}</style>'
-        '<h1>Timed-event widths: before and after</h1><p>Actual day canvases with synthetic events. '
-        f'Baseline: {html.escape(args.baseline_ref)}.</p>{figures}</html>', encoding='utf-8')
+    write_gallery(args.baseline_ref)
 
 
 if __name__ == '__main__':

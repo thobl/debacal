@@ -13,9 +13,14 @@ same connected group to remain equally narrow.
 
 1. A sweep assigns the minimum number of reusable lanes in each connected
    overlap group. A pair of events touching at an endpoint can reuse a lane.
-2. Compare two lane orders: the original order and an order placing lanes with
-   long events at an edge. Moving a long event out of the middle can release
-   space for shorter events on its other side.
+2. Keep the original lane order and the alternative placing long events at an
+   edge. Add two colorings anchored at the first maximum-concurrency clique:
+   order its events by start ascending or end descending, then color earlier
+   events backward and later events forward independently. The full clique
+   seeds all lanes in both sweeps; maximum concurrency guarantees that a lane
+   is free whenever another event needs one. This can change which earlier and
+   later events share a lane, releasing space that a whole-lane permutation
+   could not recover. Duplicate candidates are discarded.
 3. Sweep the vertical endpoints again, maintaining the occupied lanes in order.
    Add a left-to-right constraint between adjacent occupied lanes when an event
    starts or ends. Every overlapping pair is ordered by a path of these edges.
@@ -34,12 +39,21 @@ same connected group to remain equally narrow.
    already processed.
 7. Choose the candidate with the larger sum of logarithms of event widths.
    Increasing usable width improves this score. At a fixed total width, equal
-   shares score better than an unnecessarily narrow/wide pair.
+   shares score better than an unnecessarily narrow/wide pair. Before filling
+   an additional candidate, bound its best possible score using its constraint
+   paths. Skip it if even that bound cannot improve the best completed layout.
+   Both previous candidates remain available, preserving their aggregate width
+   score when a new coloring is less suitable.
 
 For example, a four-event overlap followed by a connected, less crowded pair
 can now give that pair two half-width rectangles. If an event is constrained
 to one fifth of the column by an earlier five-event overlap, three later
 events alongside it can each use one third of the remaining four fifths.
+
+A dense middle section can also require different lane reuse before and after
+the peak. For 13:00–14:30, 14:00–15:30, 14:45–15:45, two events at
+15:00–16:00, 15:45–17:15 and 16:30–18:30, the first event can use three quarters
+of the column while the last two retain balanced halves.
 
 ## Safety and bounds
 
@@ -55,11 +69,18 @@ divided by `r`. Their sum therefore cannot overfill the path.
 
 Earliest and latest positions both satisfy the ordering constraints, as does
 their average. Final outward expansion preserves them. Rectangles are maximal
-for the chosen order. The two-order search and bounded filling are a balanced
+for the chosen order. The four-candidate search and bounded filling are a balanced
 heuristic, not a global optimum over all possible horizontal rearrangements.
 
-Sorting and ordered lane operations take **O(n log n) time**. Each graph and
-filling pass takes **O(n) time**, and the number of passes is bounded. Memory is
+All event widths remain at least `1/K`, where `K` is the group's maximum
+concurrency. If the longest unweighted path through an event has `d` vertices,
+its width is therefore at most `1 - (d - 1)/K`. Summing the logarithms of these
+individual bounds gives an optimistic candidate score for safe pruning.
+
+Sorting and ordered lane operations take **O(n log n) time**. Each graph traversal
+and filling pass takes **O(n) time**, and the number of passes is bounded. There are
+at most four candidates; the two additional colorings each use two heap-based
+interval sweeps and a sort, also **O(n log n)**. Memory is
 **O(n)**. Up to 64 lanes use a fixed-size bit mask for neighboring occupied
 lanes; larger groups use a Fenwick tree with logarithmic operations. Uniform
 one/two-lane groups and complete cliques skip the graph calculation.
@@ -68,18 +89,21 @@ one/two-lane groups and complete cliques skip the graph calculation.
 
 Unit tests cover balanced sparse tails, shared residual widths, long spanning
 events, staggered endings, deterministic ordering, randomized collision and
-maximal-width checks, and the linear bound on graph size. GUI tests check the
+maximal-width checks, bidirectional coloring around a crowded middle, and the
+linear bound on graph size. GUI tests check the
 same rectangles reach day/week painting, hit targets and previews, including
 minimum-height markers, overnight clipping and repeated daylight-saving hours.
 
 Run the standalone local benchmark with:
 
 ```sh
-.venv/bin/python scripts/benchmark_overlap_layout.py --baseline-ref v0.1.10
+.venv/bin/python scripts/benchmark_overlap_layout.py --baseline-ref v0.1.11 --output design/overlap-layout/ordering-benchmark.json
 ```
 
 It compares fresh, uncached layout calls on identical synthetic inputs and
 records mean, p95 and maximum times. Large synthetic cases stress the layout
 algorithm independently of queries and painting. See the
-[benchmark report](../design/overlap-layout/benchmark.md) and the before/after
-examples in the same directory. Render scripts write beside their source.
+[ordering benchmark report](../design/overlap-layout/ordering-benchmark.md) and
+the before/after examples in the same directory. The
+[earlier report](../design/overlap-layout/benchmark.md) retains the measurements
+against v0.1.10. Render scripts write beside their source.

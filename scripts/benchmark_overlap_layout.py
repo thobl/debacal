@@ -30,7 +30,7 @@ import types
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ('disjoint', 'dense', 'chain', 'peak_and_tail', 'random', 'staggered_peak')
+CASES = ('disjoint', 'dense', 'chain', 'peak_and_tail', 'random', 'staggered_peak', 'crowded_boundaries')
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +90,14 @@ def workload(case: str, count: int, sample: int, seed: int) -> list[Interval]:
             else:
                 offset = index - staggered
                 start, end = 10.25 + offset, 10.75 + offset
+        elif case == 'crowded_boundaries':
+            # Repeat the seven-event ordering regression with a small overlap
+            # between blocks, so the whole input remains one connected group.
+            ranges = ((0, 90), (60, 150), (105, 165), (120, 180),
+                      (120, 180), (165, 255), (210, 330))
+            start, end = ranges[index % len(ranges)]
+            offset = index // len(ranges) * 300
+            start, end = start + offset, end + offset
         else:
             raise ValueError(case)
         values.append(Interval(f'{case}-{sample}-{index}', anchor + timedelta(minutes=start),
@@ -114,6 +122,8 @@ def markdown(report: dict) -> str:
                '--repeats', str(configuration['repeats']), '--seed', str(configuration['seed'])]
     if configuration['version'] != 'both':
         command += ['--version', configuration['version']]
+    if configuration.get('output'):
+        command += ['--output', configuration['output']]
     lines = ['# Timed-event layout benchmark', '',
              f'Python {environment["python"]}; {environment["platform"]} ({environment["architecture"]}).', '',
              'All values are milliseconds, measured in fresh uncached calls. Input generation is excluded.',
@@ -122,7 +132,8 @@ def markdown(report: dict) -> str:
              'the algorithm; sparse patterns may span more than one civil day because only their overlap',
              'relationships matter here.', '',
              'The staggered peak exercises thousands of active lanes and distinct residual width limits;',
-             'the dense case also checks the uniform-width fast path.', '',
+             'the dense case also checks the uniform-width fast path. Crowded boundaries repeat the',
+             'seven-event ordering example in one connected overlap group.', '',
              '```sh', shlex.join(command), '```', '']
     for name, source in report['sources'].items():
         label = configuration['baseline_ref'] if name == 'baseline' else 'working tree based on'
@@ -165,7 +176,9 @@ def main(argv=None):
                         'platform': sys.platform, 'architecture': platform.machine()},
         'configuration': {'counts': args.counts, 'repeats': args.repeats, 'seed': args.seed,
                           'fresh_inputs': True, 'generation_timed': False,
-                          'baseline_ref': args.baseline_ref, 'version': args.version},
+                          'baseline_ref': args.baseline_ref, 'version': args.version,
+                          'output': str(args.output.relative_to(ROOT)) if args.output.is_relative_to(ROOT)
+                          else str(args.output)},
         'harness_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'sources': {name: {'revision': git('rev-parse', (args.baseline_ref if name == 'baseline' else 'HEAD') + '^{commit}'),
                            'working_tree': name == 'working',
