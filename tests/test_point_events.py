@@ -64,12 +64,12 @@ class PointSemanticsTests(unittest.TestCase):
                          end=datetime(2026, 11, 4, 10, 20, tzinfo=ZONE))
         separate = point('separate', hour=10, minute=30)
         placements = {value.event_id: value for value in layout_events([original, nearby, separate])}
-        self.assertEqual(placements[original.id].columns, 2)
-        self.assertNotEqual(placements[original.id].column, placements[nearby.id].column)
-        self.assertEqual(placements[separate.id].columns, 1)
+        self.assertEqual(placements[original.id].width, .5)
+        self.assertNotEqual(placements[original.id].left, placements[nearby.id].left)
+        self.assertEqual(placements[separate.id].width, 1)
         self.assertEqual(original.start, original.end)
         simultaneous = [replace(original, id=str(index)) for index in range(3)]
-        self.assertEqual({value.column for value in layout_events(simultaneous)}, {0, 1, 2})
+        self.assertEqual({value.left for value in layout_events(simultaneous)}, {0, 1 / 3, 2 / 3})
         with self.assertRaises(ValueError):
             layout_events([SimpleNamespace(id='bad', start=original.start, end=original.start - timedelta(minutes=1))])
 

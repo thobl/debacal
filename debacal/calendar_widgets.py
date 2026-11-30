@@ -900,8 +900,8 @@ class CalendarCanvas(QWidget):
                 else:
                     placement = placements[item.id]
                     top, bottom = visual_ranges[item.id]
-                    rect = QRectF(x + placement.column * width / placement.columns + 3,
-                                  top, width / placement.columns - 6, bottom - top)
+                    rect = QRectF(x + placement.left * width + 3,
+                                  top, placement.width * width - 6, bottom - top)
                 result.append((rect, item))
         if cache_tag is not None:
             self._shape_cache[cache_tag] = key, result
