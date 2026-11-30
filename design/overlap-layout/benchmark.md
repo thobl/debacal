@@ -60,3 +60,5 @@ Benchmark script SHA-256: `301b938713bb6389f2ca6eb463bc9505b60099ec227a3943f55eb
 ## Validation
 
 Focused layout/geometry checks and all 7 native X11 checks passed. The full suite recorded 5,623 passing tests, 169 passing subtests, 16 deselected tests and one unrelated failure: `tests/test_import_requests.py::test_chosen_dates_survive_month_navigation_and_import_as_finite_recurrence`. That import month-navigation failure also reproduces in isolation with the original v0.1.10 layout injected.
+
+Release follow-up: the import test assumed the preview always began in the anchor month. It now explicitly chooses November and tests both November 4 and November 30 clocks; all 33 import-request/dialog tests pass. Application import behavior is unchanged.

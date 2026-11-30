@@ -479,7 +479,12 @@ def test_import_preview_deselection_keeps_standard_series_with_one_excluded_date
     assert excluded[0] not in [event.start for event in dates]
 
 
-def test_chosen_dates_survive_month_navigation_and_import_as_finite_recurrence(desktop):
+@pytest.mark.parametrize('preview_today,initial_month', [
+    (datetime(2026, 11, 4, tzinfo=timezone.utc), 11),
+    (datetime(2026, 11, 30, tzinfo=timezone.utc), 12),
+])
+def test_chosen_dates_survive_month_navigation_and_import_as_finite_recurrence(
+        desktop, preview_today, initial_month):
     app, window, store = desktop
     start = datetime(2026, 11, 4, 9, tzinfo=timezone.utc)
     series = Event('series', 'source', 'Selected dates', start, start + timedelta(hours=1),
@@ -489,6 +494,11 @@ def test_chosen_dates_survive_month_navigation_and_import_as_finite_recurrence(d
     def review(dialog):
         dialog.show()
         wait_for(app, lambda: dialog.preview_ready)
+        assert dialog._page.month.month == initial_month
+        # The initial page follows the next occurrence, not the old anchor.
+        # Choose this test's starting month explicitly before navigating it.
+        dialog.preview.show_month(start.date())
+        wait_for(app, lambda: dialog.preview_ready and dialog._page.month == start.date().replace(day=1))
         QTest.mouseClick(dialog.preview.none_button, Qt.MouseButton.LeftButton)
         wait_for(app, lambda: dialog.preview_ready)
         assert not dialog.import_button.isEnabled()
@@ -505,7 +515,8 @@ def test_chosen_dates_survive_month_navigation_and_import_as_finite_recurrence(d
         assert dialog.selection.is_selected(december) and dialog.selection.is_selected(november)
         return accept_request(dialog)
 
-    with patch.object(ImportDialog, 'exec', review):
+    with patch('debacal.import_preparation.now', return_value=preview_today), \
+            patch.object(ImportDialog, 'exec', review):
         window.import_data(export_ics([series]))
         wait_for(app, lambda: bool(store.list_events()))
         finish_parsing(window)
