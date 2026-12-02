@@ -237,8 +237,11 @@ def test_occurrence_navigation_crosses_months_without_changing_import_selection(
     start = datetime(2026, 11, 30, 9, tzinfo=timezone.utc)
     series = Event('series', 'source', 'Recurring appointment', start, start + timedelta(hours=1),
                    recurrence_rule='FREQ=DAILY;COUNT=5')
-    widget = dialogs(CALENDARS, sources=[ImportSource.from_data(export_ics([series]))])
-    wait_navigation(widget)
+    # Imports initially show an upcoming month, which otherwise changes when
+    # this test is run after its fixed November/December fixture dates.
+    with patch('debacal.import_preparation.now', return_value=start - timedelta(days=1)):
+        widget = dialogs(CALENDARS, sources=[ImportSource.from_data(export_ics([series]))])
+        wait_navigation(widget)
     snapshot = widget.selection.snapshot(masters=widget.prepared_import.events)
     assert widget.preview.position_label.text().startswith('1/5')
     assert not widget.preview.previous_occurrence_button.isEnabled()
