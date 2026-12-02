@@ -1,0 +1,450 @@
+{
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/thobl/debacal/releases/assets/821706428",
+      "contentType": "application/x-gtar",
+      "createdAt": "2026-12-02T10:20:25Z",
+      "digest": "sha256:42c7392bcfd2365bb029ddcf5acd7af159c1f0753f31e5b04af370adb3ee3df5",
+      "downloadCount": 0,
+      "id": "RA_kwDOVnNCXM4w-j68",
+      "label": "",
+      "name": "debacal-0.1.13-arch.tar.gz",
+      "size": 3102,
+      "state": "uploaded",
+      "updatedAt": "2026-12-02T10:20:25Z",
+      "url": "https://github.com/thobl/debacal/releases/download/v0.1.13/debacal-0.1.13-arch.tar.gz"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/thobl/debacal/releases/assets/821706435",
+      "contentType": "application/octet-stream",
+      "createdAt": "2026-12-02T10:20:25Z",
+      "digest": "sha256:5224be5fa2e16ade770d631806b20a102ea204597a8e3f239c2c1492a8b58e6e",
+      "downloadCount": 0,
+      "id": "RA_kwDOVnNCXM4w-j7D",
+      "label": "",
+      "name": "debacal-0.1.13-py3-none-any.whl",
+      "size": 604993,
+      "state": "uploaded",
+      "updatedAt": "2026-12-02T10:20:25Z",
+      "url": "https://github.com/thobl/debacal/releases/download/v0.1.13/debacal-0.1.13-py3-none-any.whl"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/thobl/debacal/releases/assets/821706427",
+      "contentType": "application/x-gtar",
+      "createdAt": "2026-12-02T10:20:25Z",
+      "digest": "sha256:ac97d704ab389c547a4fb8019f3c87669179ae9e9361a66abaab850fb5082fe0",
+      "downloadCount": 0,
+      "id": "RA_kwDOVnNCXM4w-j67",
+      "label": "",
+      "name": "debacal-0.1.13.tar.gz",
+      "size": 1200482,
+      "state": "uploaded",
+      "updatedAt": "2026-12-02T10:20:26Z",
+      "url": "https://github.com/thobl/debacal/releases/download/v0.1.13/debacal-0.1.13.tar.gz"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/thobl/debacal/releases/assets/821706436",
+      "contentType": "application/octet-stream",
+      "createdAt": "2026-12-02T10:20:25Z",
+      "digest": "sha256:ad4d5d1d9543c12d135e687fe5e923666cff271b06398141bf784a6bc3f45574",
+      "downloadCount": 0,
+      "id": "RA_kwDOVnNCXM4w-j7E",
+      "label": "",
+      "name": "SHA256SUMS",
+      "size": 279,
+      "state": "uploaded",
+      "updatedAt": "2026-12-02T10:20:25Z",
+      "url": "https://github.com/thobl/debacal/releases/download/v0.1.13/SHA256SUMS"
+    }
+  ],
+  "isDraft": false,
+  "publishedAt": "2026-12-02T10:20:27Z",
+  "tagName": "v0.1.13",
+  "url": "https://github.com/thobl/debacal/releases/tag/v0.1.13",
+  "result": "success",
+  "checks": "success",
+  "reference": "refs/tags/v0.1.13",
+  "commit": "0baac7b65a2e28c90c63cbbb2242ee08ff7beb08",
+  "workflow_url": "https://github.com/thobl/debacal/actions/runs/46858505811",
+  "jobs": {
+    "total_count": 4,
+    "jobs": [
+      {
+        "id": 143381240410,
+        "run_id": 46858505811,
+        "workflow_name": "v0.1.13 \u00b7 push",
+        "head_branch": "v0.1.13",
+        "run_url": "https://api.github.com/repos/thobl/debacal/actions/runs/46858505811",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOVnNCXM8AAAAhYjAaWg",
+        "head_sha": "0baac7b65a2e28c90c63cbbb2242ee08ff7beb08",
+        "url": "https://api.github.com/repos/thobl/debacal/actions/jobs/143381240410",
+        "html_url": "https://github.com/thobl/debacal/actions/runs/46858505811/job/143381240410",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-02T10:10:48Z",
+        "started_at": "2026-12-02T10:10:51Z",
+        "completed_at": "2026-12-02T10:19:23Z",
+        "name": "test (3.14)",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-02T10:10:51Z",
+            "completed_at": "2026-12-02T10:10:52Z"
+          },
+          {
+            "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-02T10:10:52Z",
+            "completed_at": "2026-12-02T10:10:54Z"
+          },
+          {
+            "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-02T10:10:54Z",
+            "completed_at": "2026-12-02T10:10:54Z"
+          },
+          {
+            "name": "Install desktop libraries and validation tools",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-02T10:10:54Z",
+            "completed_at": "2026-12-02T10:11:02Z"
+          },
+          {
+            "name": "Install app and tests",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-02T10:11:02Z",
+            "completed_at": "2026-12-02T10:11:20Z"
+          },
+          {
+            "name": "Run desktop-file-validate packaging/linux/debacal.desktop",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-02T10:11:20Z",
+            "completed_at": "2026-12-02T10:11:20Z"
+          },
+          {
+            "name": "Check correctness and bounded work",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-02T10:11:20Z",
+            "completed_at": "2026-12-02T10:19:20Z"
+          },
+          {
+            "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-02T10:19:20Z",
+            "completed_at": "2026-12-02T10:19:20Z"
+          },
+          {
+            "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-02T10:19:20Z",
+            "completed_at": "2026-12-02T10:19:20Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-02T10:19:20Z",
+            "completed_at": "2026-12-02T10:19:20Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/thobl/debacal/check-runs/143381240410",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000000212,
+        "runner_name": "GitHub Actions 1000000212",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 143381240905,
+        "run_id": 46858505811,
+        "workflow_name": "v0.1.13 \u00b7 push",
+        "head_branch": "v0.1.13",
+        "run_url": "https://api.github.com/repos/thobl/debacal/actions/runs/46858505811",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOVnNCXM8AAAAhYjAcSQ",
+        "head_sha": "0baac7b65a2e28c90c63cbbb2242ee08ff7beb08",
+        "url": "https://api.github.com/repos/thobl/debacal/actions/jobs/143381240905",
+        "html_url": "https://github.com/thobl/debacal/actions/runs/46858505811/job/143381240905",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-02T10:10:48Z",
+        "started_at": "2026-12-02T10:10:50Z",
+        "completed_at": "2026-12-02T10:20:12Z",
+        "name": "test (3.11)",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-02T10:10:51Z",
+            "completed_at": "2026-12-02T10:10:51Z"
+          },
+          {
+            "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-02T10:10:51Z",
+            "completed_at": "2026-12-02T10:10:53Z"
+          },
+          {
+            "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-02T10:10:53Z",
+            "completed_at": "2026-12-02T10:10:54Z"
+          },
+          {
+            "name": "Install desktop libraries and validation tools",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-02T10:10:54Z",
+            "completed_at": "2026-12-02T10:11:02Z"
+          },
+          {
+            "name": "Install app and tests",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-02T10:11:02Z",
+            "completed_at": "2026-12-02T10:11:18Z"
+          },
+          {
+            "name": "Run desktop-file-validate packaging/linux/debacal.desktop",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-02T10:11:18Z",
+            "completed_at": "2026-12-02T10:11:18Z"
+          },
+          {
+            "name": "Check correctness and bounded work",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-02T10:11:18Z",
+            "completed_at": "2026-12-02T10:20:10Z"
+          },
+          {
+            "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-02T10:20:10Z",
+            "completed_at": "2026-12-02T10:20:10Z"
+          },
+          {
+            "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-02T10:20:10Z",
+            "completed_at": "2026-12-02T10:20:10Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-02T10:20:10Z",
+            "completed_at": "2026-12-02T10:20:10Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/thobl/debacal/check-runs/143381240905",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000000213,
+        "runner_name": "GitHub Actions 1000000213",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 143386807468,
+        "run_id": 46858505811,
+        "workflow_name": "v0.1.13 \u00b7 push",
+        "head_branch": "v0.1.13",
+        "run_url": "https://api.github.com/repos/thobl/debacal/actions/runs/46858505811",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOVnNCXM8AAAAhYoUMrA",
+        "head_sha": "0baac7b65a2e28c90c63cbbb2242ee08ff7beb08",
+        "url": "https://api.github.com/repos/thobl/debacal/actions/jobs/143386807468",
+        "html_url": "https://github.com/thobl/debacal/actions/runs/46858505811/job/143386807468",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-02T10:20:12Z",
+        "started_at": "2026-12-02T10:20:14Z",
+        "completed_at": "2026-12-02T10:20:30Z",
+        "name": "release",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-02T10:20:15Z",
+            "completed_at": "2026-12-02T10:20:15Z"
+          },
+          {
+            "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-02T10:20:15Z",
+            "completed_at": "2026-12-02T10:20:17Z"
+          },
+          {
+            "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-02T10:20:17Z",
+            "completed_at": "2026-12-02T10:20:18Z"
+          },
+          {
+            "name": "Install reproducible release toolchain",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-02T10:20:18Z",
+            "completed_at": "2026-12-02T10:20:21Z"
+          },
+          {
+            "name": "Build and verify release assets",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-02T10:20:21Z",
+            "completed_at": "2026-12-02T10:20:23Z"
+          },
+          {
+            "name": "Publish release",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-02T10:20:23Z",
+            "completed_at": "2026-12-02T10:20:27Z"
+          },
+          {
+            "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-02T10:20:27Z",
+            "completed_at": "2026-12-02T10:20:27Z"
+          },
+          {
+            "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-02T10:20:27Z",
+            "completed_at": "2026-12-02T10:20:27Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-02T10:20:27Z",
+            "completed_at": "2026-12-02T10:20:27Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/thobl/debacal/check-runs/143386807468",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000000214,
+        "runner_name": "GitHub Actions 1000000214",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 143386994095,
+        "run_id": 46858505811,
+        "workflow_name": "v0.1.13 \u00b7 push",
+        "head_branch": "v0.1.13",
+        "run_url": "https://api.github.com/repos/thobl/debacal/actions/runs/46858505811",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOVnNCXM8AAAAhYoflrw",
+        "head_sha": "0baac7b65a2e28c90c63cbbb2242ee08ff7beb08",
+        "url": "https://api.github.com/repos/thobl/debacal/actions/jobs/143386994095",
+        "html_url": "https://github.com/thobl/debacal/actions/runs/46858505811/job/143386994095",
+        "status": "in_progress",
+        "conclusion": null,
+        "created_at": "2026-12-02T10:20:30Z",
+        "started_at": "2026-12-02T10:20:32Z",
+        "completed_at": null,
+        "name": "receipt",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-02T10:20:33Z",
+            "completed_at": "2026-12-02T10:20:34Z"
+          },
+          {
+            "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-02T10:20:34Z",
+            "completed_at": "2026-12-02T10:20:37Z"
+          },
+          {
+            "name": "Record publication receipt for SSH-only maintainers",
+            "status": "in_progress",
+            "conclusion": null,
+            "number": 3,
+            "started_at": "2026-12-02T10:20:37Z",
+            "completed_at": null
+          },
+          {
+            "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "status": "pending",
+            "conclusion": null,
+            "number": 6,
+            "started_at": null,
+            "completed_at": null
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/thobl/debacal/check-runs/143386994095",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000000216,
+        "runner_name": "GitHub Actions 1000000216",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      }
+    ]
+  }
+}
