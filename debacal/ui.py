@@ -1371,6 +1371,7 @@ class MainWindow(WorkspaceChrome, QMainWindow):
         self._drag_placement = None
         self._drag_selection = None
         self.render_placement()
+        self.fit_calendar()
 
     def reject_drag(self, message):
         self.clear_drag_preview()

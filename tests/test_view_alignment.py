@@ -154,8 +154,14 @@ def test_month_columns_keep_week_scrollbar_reservation(workspace, crowded_all_da
         window.full_day = True
         window.fit_calendar()
     settle(app)
-    area = window.all_day_scroll if crowded_all_day else window.scroll
-    assert area.verticalScrollBar().isVisible()
+    # Full-day hours scale to the timed viewport; only crowded all-day lanes
+    # scroll. The shared reservation keeps every column fixed in either case.
+    assert not window.scroll.verticalScrollBar().isVisible()
+    assert window.scroll.verticalScrollBar().maximum() == 0
+    assert window.all_day_scroll.verticalScrollBar().isVisible() == crowded_all_day
+    if not crowded_all_day:
+        assert (window.canvas.start_hour, window.canvas.end_hour) == (0, 24)
+        assert window.canvas.height() <= window.scroll.viewport().height()
     expected = boundaries(window.header, window.header.gutter, window)
     assert boundaries(window.canvas, window.canvas.gutter, window) == pytest.approx(expected)
     assert boundaries(window.all_day_canvas, window.all_day_canvas.gutter, window) == pytest.approx(expected)
@@ -165,6 +171,11 @@ def test_month_columns_keep_week_scrollbar_reservation(workspace, crowded_all_da
     window.set_view('week')
     settle(app)
     assert boundaries(window.header, window.header.gutter, window) == pytest.approx(expected)
+    assert not window.scroll.verticalScrollBar().isVisible()
+    assert window.scroll.verticalScrollBar().maximum() == 0
+    assert window.all_day_scroll.verticalScrollBar().isVisible() == crowded_all_day
+    if not crowded_all_day:
+        assert (window.canvas.start_hour, window.canvas.end_hour) == (0, 24)
 
 
 @pytest.mark.parametrize('scale', [80, 140])

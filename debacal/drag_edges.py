@@ -5,6 +5,8 @@ import weakref
 from PySide6.QtCore import QObject, QPointF, QRectF, QTimer
 from PySide6.QtWidgets import QScrollArea
 
+from .drag_indicator import DragPageIndicator
+
 
 class CalendarDragEdges(QObject):
     INTERVAL_MS = 80
@@ -26,6 +28,8 @@ class CalendarDragEdges(QObject):
         self._press_x = None
         self._horizontal_armed = False
         self._scrolling_horizontal = False
+        self._page_wait = self.PAGE_DWELL
+        self._indicator = None
 
     @staticmethod
     def scroll_areas(canvas):
@@ -52,6 +56,8 @@ class CalendarDragEdges(QObject):
 
     def stop(self):
         self.timer.stop()
+        if self._indicator is not None:
+            self._indicator.hide()
         self._direction = 0
         self._page_at = self._range_at = None
         self._blocked_page = None
@@ -59,9 +65,9 @@ class CalendarDragEdges(QObject):
         self._horizontal_armed = False
         self._scrolling_horizontal = False
 
-    def _can_scroll(self, direction, *, horizontal=False):
+    def _can_scroll_horizontal(self, direction):
         for area in self.scroll_areas(self._canvas()):
-            bar = area.horizontalScrollBar() if horizontal else area.verticalScrollBar()
+            bar = area.horizontalScrollBar()
             if (bar.value() > bar.minimum() if direction < 0 else bar.value() < bar.maximum()):
                 return True
         return False
@@ -100,8 +106,7 @@ class CalendarDragEdges(QObject):
                 vertical = 1
         if vertical:
             can_extend = canvas.start_hour > 0 if vertical < 0 else canvas.end_hour < 24
-            can_scroll = self._can_scroll(vertical)
-            if not can_extend and not can_scroll:
+            if not can_extend:
                 vertical = 0
         return horizontal, vertical
 
@@ -120,8 +125,9 @@ class CalendarDragEdges(QObject):
             horizontal = 0
         if horizontal != self._direction:
             self._direction = horizontal
-            delay = self.INTERVAL_MS / 1000 if horizontal and self._can_scroll(horizontal, horizontal=True) else self.PAGE_DWELL
+            delay = self.INTERVAL_MS / 1000 if horizontal and self._can_scroll_horizontal(horizontal) else self.PAGE_DWELL
             self._page_at = current + delay if horizontal else None
+            self._page_wait = delay
             self._scrolling_horizontal = False
         if vertical:
             if self._range_at is None:
@@ -137,35 +143,24 @@ class CalendarDragEdges(QObject):
                 self.timer.start()
         else:
             self.timer.stop()
+        if horizontal and self._page_at is not None and not self._can_scroll_horizontal(horizontal):
+            if self._indicator is None:
+                self._indicator = DragPageIndicator(canvas)
+            progress = 1 - max(0, self._page_at - current) / self._page_wait
+            self._indicator.show_pending(horizontal, canvas._drag_global, progress)
+        elif self._indicator is not None:
+            self._indicator.hide()
 
-    def _scroll(self, direction, *, horizontal=False):
+    def _scroll_horizontal(self, direction):
         canvas = self._canvas()
         for area in self.scroll_areas(canvas):
-            bar = area.horizontalScrollBar() if horizontal else area.verticalScrollBar()
+            bar = area.horizontalScrollBar()
             old = bar.value()
-            step = (max(8, round(16 * canvas.preferences.font_scale / 100)) if horizontal
-                    else max(8, round(canvas.hour_height / 4)))
+            step = max(8, round(16 * canvas.preferences.font_scale / 100))
             bar.setValue(old + direction * step)
             if bar.value() != old:
                 return True
         return False
-
-    def _vertical(self, direction):
-        canvas = self._canvas()
-        if self._scroll(direction):
-            return True, False
-        areas = self.scroll_areas(canvas)
-        area = areas[0] if areas and areas[0].widget() is canvas else None
-        old = area.verticalScrollBar().value() if area is not None else 0
-        if not canvas.extend_drag_hours(direction):
-            return False, False
-        if area is not None:
-            # Prepending an hour must not shift the existing grid under the
-            # pointer. Compensate first, then scroll into the new hour.
-            offset = round(canvas.hour_height) if direction < 0 else 0
-            area.verticalScrollBar().setValue(old + offset)
-            self._scroll(direction)
-        return True, True
 
     def tick(self):
         canvas = self._canvas()
@@ -178,19 +173,21 @@ class CalendarDragEdges(QObject):
         current = monotonic()
         changed = False
         if vertical and self._range_at is not None and current >= self._range_at:
-            changed, expanded = self._vertical(vertical)
-            self._range_at = current + (self.RANGE_REPEAT if expanded else self.INTERVAL_MS / 1000)
+            changed = canvas.extend_drag_hours(vertical)
+            self._range_at = current + self.RANGE_REPEAT
             if not changed:
                 self._range_at = None
         if horizontal and horizontal == self._direction and self._page_at is not None and current >= self._page_at:
-            if self._scroll(horizontal, horizontal=True):
+            if self._scroll_horizontal(horizontal):
                 changed = True
-                self._scrolling_horizontal = self._can_scroll(horizontal, horizontal=True)
+                self._scrolling_horizontal = self._can_scroll_horizontal(horizontal)
                 delay = self.INTERVAL_MS / 1000 if self._scrolling_horizontal else self.PAGE_DWELL
                 self._page_at = current + delay
+                self._page_wait = delay
             elif self._scrolling_horizontal:
                 self._scrolling_horizontal = False
                 self._page_at = current + self.PAGE_DWELL
+                self._page_wait = self.PAGE_DWELL
             else:
                 before = tuple(canvas.days)
                 canvas.drag_period_requested.emit(horizontal)
@@ -201,6 +198,7 @@ class CalendarDragEdges(QObject):
                     # layout settles, including any scroll in this tick.
                     changed = False
                 self._page_at = current + self.PAGE_REPEAT
+                self._page_wait = self.PAGE_REPEAT
         if changed and canvas.drag:
             canvas.update_drag_preview()
         self.update()

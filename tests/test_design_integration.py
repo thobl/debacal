@@ -65,20 +65,25 @@ def test_saved_palette_updates_the_workspace_without_altering_sources(workspace)
         assert body.grab().toImage().pixelColor(1, 1).name() == scheme_for(name).sidebar
 
 
-@pytest.mark.parametrize('timed_scroll,all_day_scroll', [(False, False), (True, False), (False, True), (True, True)])
-def test_pinned_and_timed_columns_align_with_either_scrollbar(workspace, timed_scroll, all_day_scroll):
+@pytest.mark.parametrize('timed_full_day,all_day_scroll', [(False, False), (True, False), (False, True), (True, True)])
+def test_pinned_and_timed_columns_align_with_scaled_time_and_pinned_scrollbar(workspace, timed_full_day, all_day_scroll):
     app, store, window = workspace
     if all_day_scroll:
         start = START.replace(hour=0)
         store.apply('Crowded all-day lane', [Event(f'all-day-{index}', 'local', f'Span {index}',
                     start, start + timedelta(days=2), all_day=True) for index in range(12)])
-    # A crowded pinned lane in a short window can legitimately make both
-    # surfaces scroll. Give this case enough height to isolate its scrollbar.
-    window.resize(1030, 960 if all_day_scroll and not timed_scroll else 690)
-    window.full_day = timed_scroll
+    # The complete time range fits even in a short window with crowded pinned
+    # lanes. Only the pinned lane should need a scrollbar.
+    window.resize(1030, 690)
+    window.full_day = timed_full_day
     window.refresh()
     settle(app)
-    assert window.scroll.verticalScrollBar().isVisible() == timed_scroll
+    assert not window.scroll.verticalScrollBar().isVisible()
+    assert window.scroll.verticalScrollBar().maximum() == 0
+    expected_hours = ((0, 24) if timed_full_day else
+                      (window.preferences.visible_start_hour, window.preferences.visible_end_hour))
+    assert (window.canvas.start_hour, window.canvas.end_hour) == expected_hours
+    assert window.canvas.height() <= window.scroll.viewport().height()
     assert window.all_day_scroll.verticalScrollBar().isVisible() == all_day_scroll
     assert window.header.width() == window.canvas.width() == window.all_day_canvas.width()
     origins = [widget.mapTo(window, widget.rect().topLeft()).x()

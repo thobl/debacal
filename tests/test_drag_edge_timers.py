@@ -113,18 +113,26 @@ def test_held_move_waits_before_paging_then_repeats_without_mouse_motion(canvas_
     install_paging(canvas, calendars)
     requests = QSignalSpy(canvas.drag_period_requested)
     committed = QSignalSpy(canvas.move_requested)
+    geometry = canvas.geometry()
     point = begin_move(canvas, direction)
     original = list(canvas.days)
     edges = canvas._drag_edges
     assert edges.timer.isActive()
+    indicator = edges._indicator
+    assert indicator is not None and indicator.isVisible()
+    assert indicator._direction == direction and indicator._progress == 0
+    assert canvas.geometry() == geometry and canvas._drag_pointer.toPoint() == point
 
     clock.advance(edges.PAGE_DWELL - .01)
     edges.tick()
     assert requests.count() == 0
+    assert indicator.isVisible() and .95 < indicator._progress < 1
     clock.advance(.02)
     edges.tick()
     assert requests.count() == 1
     assert canvas.days == [day + timedelta(days=direction * count) for day in original]
+    assert edges._indicator is indicator and indicator.isVisible()
+    assert indicator._direction == direction and indicator._progress == 0
 
     clock.advance(edges.PAGE_REPEAT - .01)
     edges.tick()
@@ -143,6 +151,7 @@ def test_held_move_waits_before_paging_then_repeats_without_mouse_motion(canvas_
     assert committed.at(0)[1].date() == target_day
     assert committed.at(0)[2] - committed.at(0)[1] == timedelta(hours=1)
     assert not edges.timer.isActive()
+    assert not indicator.isVisible()
 
 
 def test_leaving_an_edge_cancels_the_pending_page_and_reentry_waits_again(canvas_factory):
@@ -155,11 +164,13 @@ def test_leaving_an_edge_cancels_the_pending_page_and_reentry_waits_again(canvas
     clock.advance(edges.PAGE_DWELL - .01)
     QTest.mouseMove(canvas, QPoint(canvas.width() // 2, point.y()))
     assert not edges.timer.isActive()
+    assert not edges._indicator.isVisible()
     clock.advance(10)
     edges.tick()
     assert requests.count() == 0
 
     QTest.mouseMove(canvas, point)
+    assert edges._indicator.isVisible() and edges._indicator._progress == 0
     clock.advance(edges.PAGE_DWELL - .01)
     edges.tick()
     assert requests.count() == 0
@@ -178,6 +189,8 @@ def test_switching_edges_starts_a_new_dwell_for_the_new_direction(canvas_factory
     edges = canvas._drag_edges
     clock.advance(edges.PAGE_DWELL - .01)
     QTest.mouseMove(canvas, edge_point(canvas, -1, point.y()))
+    assert edges._indicator.isVisible() and edges._indicator._direction == -1
+    assert edges._indicator._progress == 0
     clock.advance(.02)
     edges.tick()
     assert requests.count() == 0
@@ -211,6 +224,7 @@ def test_vertical_move_of_a_narrow_event_already_at_edge_does_not_page(canvas_fa
     edges.tick()
     assert requests.count() == 0
     assert not edges.timer.isActive()
+    assert edges._indicator is None or not edges._indicator.isVisible()
 
     if arm == 'leave_and_return':
         QTest.mouseMove(canvas, QPoint(canvas.width() // 2, point.y()))
@@ -218,6 +232,7 @@ def test_vertical_move_of_a_narrow_event_already_at_edge_does_not_page(canvas_fa
     else:
         QTest.mouseMove(canvas, point + QPoint(6, 0))
     assert edges.timer.isActive()
+    assert edges._indicator.isVisible()
     clock.advance(edges.PAGE_DWELL - .01)
     edges.tick()
     assert requests.count() == 0
@@ -236,10 +251,12 @@ def test_outer_horizontal_scroll_is_smooth_then_waits_before_period_paging(canva
     requests = QSignalSpy(canvas.drag_period_requested)
     begin_move(canvas)
     edges = canvas._drag_edges
+    assert edges._indicator is None or not edges._indicator.isVisible()
     old = bar.value()
     clock.advance(edges.INTERVAL_MS / 1000 + .001)
     edges.tick()
     assert bar.value() > old and requests.count() == 0
+    assert edges._indicator is None or not edges._indicator.isVisible()
     old = bar.value()
     clock.advance(edges.INTERVAL_MS / 1000 + .001)
     edges.tick()
@@ -251,11 +268,15 @@ def test_outer_horizontal_scroll_is_smooth_then_waits_before_period_paging(canva
         clock.advance(edges.INTERVAL_MS / 1000 + .001)
         edges.tick()
         assert requests.count() == 0
+        if bar.value() < bar.maximum():
+            assert edges._indicator is None or not edges._indicator.isVisible()
     assert bar.value() == bar.maximum()
+    assert edges._indicator.isVisible() and edges._indicator._progress == 0
     # Reaching the scrollbar's limit starts a separate period-paging dwell.
     clock.advance(edges.PAGE_DWELL - .01)
     edges.tick()
     assert requests.count() == 0
+    assert .95 < edges._indicator._progress < 1
     clock.advance(.02)
     edges.tick()
     assert requests.count() == 1
@@ -272,6 +293,7 @@ def test_hover_and_a_press_below_drag_threshold_never_start_edge_paging(canvas_f
     edges.tick()
     assert canvas.drag is None
     assert not edges.timer.isActive()
+    assert edges._indicator is None or not edges._indicator.isVisible()
 
     point.setX(point.x() + 3)
     QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=point)
@@ -281,6 +303,7 @@ def test_hover_and_a_press_below_drag_threshold_never_start_edge_paging(canvas_f
     edges.tick()
     assert requests.count() == 0
     assert not edges.timer.isActive()
+    assert edges._indicator is None or not edges._indicator.isVisible()
 
 
 @pytest.mark.parametrize('kind', ['create', 'resize'])
@@ -298,6 +321,7 @@ def test_horizontal_edge_does_not_change_period_while_creating_or_resizing(canva
     canvas._drag_edges.tick()
     assert requests.count() == 0
     assert not canvas._drag_edges.timer.isActive()
+    assert canvas._drag_edges._indicator is None or not canvas._drag_edges._indicator.isVisible()
 
 
 @pytest.mark.parametrize('finish', ['cancel', 'release', 'hide', 'ungrab', 'deactivate', 'replace_dates'])
@@ -309,6 +333,8 @@ def test_ending_or_interrupting_a_drag_stops_future_edge_actions(canvas_factory,
     committed = QSignalSpy(canvas.move_requested)
     point = begin_move(canvas)
     assert canvas._drag_edges.timer.isActive()
+    indicator = canvas._drag_edges._indicator
+    assert indicator.isVisible()
     if finish == 'cancel':
         canvas.cancel_drag()
     elif finish == 'release':
@@ -322,6 +348,7 @@ def test_ending_or_interrupting_a_drag_stops_future_edge_actions(canvas_factory,
         QApplication.sendEvent(canvas, QEvent(kind))
     assert canvas.drag is None and canvas.ghost is None
     assert not canvas._drag_edges.timer.isActive()
+    assert not indicator.isVisible()
     assert cancelled.count() == (0 if finish == 'release' else 1)
     assert committed.count() == (1 if finish == 'release' else 0)
     clock.advance(100)
@@ -341,11 +368,13 @@ def test_rejected_navigation_at_date_bounds_stops_until_pointer_leaves_edge(canv
     point = begin_move(canvas, direction)
     days = list(canvas.days)
     edges = canvas._drag_edges
+    assert edges._indicator.isVisible()
     clock.advance(edges.PAGE_DWELL + .01)
     edges.tick()
     assert requests.count() == 1 and canvas.days == days
     assert canvas.drag is not None
     assert not edges.timer.isActive()
+    assert not edges._indicator.isVisible()
     for _ in range(3):
         clock.advance(10)
         edges.tick()
@@ -353,7 +382,9 @@ def test_rejected_navigation_at_date_bounds_stops_until_pointer_leaves_edge(canv
 
     QTest.mouseMove(canvas, QPoint(canvas.width() // 2, point.y()))
     QTest.mouseMove(canvas, point)
+    assert edges._indicator.isVisible()
     clock.advance(edges.PAGE_DWELL + .01)
     edges.tick()
     assert requests.count() == 2
     assert not edges.timer.isActive()
+    assert not edges._indicator.isVisible()

@@ -275,27 +275,35 @@ def test_all_day_event_selection_uses_calendar_date_instead_of_foreign_zone_conv
     assert window.selected_day == source.start.date()
 
 
-def test_all_day_event_remains_visible_in_fixed_lane_while_timed_hours_are_scrolled(workspace):
+@pytest.mark.parametrize("full_day", [False, True], ids=["preferred-hours", "full-day"])
+def test_all_day_event_remains_in_fixed_lane_when_timed_hours_fit_viewport(workspace, full_day):
     window, store, app = workspace
     start = datetime(2026, 11, 4, tzinfo=ZONE)
     source = event(start=start, end=start + timedelta(days=1), all_day=True)
     store.apply("Create", [source])
     window.refresh()
     window.resize(window.minimumWidth(), window.minimumHeight())
-    window.full_day = True
+    window.full_day = full_day
     window.fit_calendar()
     app.processEvents()
     bar = window.scroll.verticalScrollBar()
-    bar.setValue(500)
-    assert bar.value() > 0
-    before = bar.value()
+    expected = (0, 24) if full_day else (window.preferences.visible_start_hour,
+                                       window.preferences.visible_end_hour)
+    axis = window.canvas.start_hour, window.canvas.end_hour, window.canvas.hour_height
+    assert axis[:2] == expected
+    assert bar.maximum() == bar.value() == 0
+    before = window.all_day_canvas.mapTo(window, QPoint()).y()
     window.select_event(source.id)
     window.ensure_event_visible(source.id)
-    assert bar.value() == before
+    assert bar.maximum() == bar.value() == 0
     assert window.all_day_canvas.isVisible()
     assert source.id in {value.id for _, value in window.all_day_canvas.hits}
+    assert source.id not in {value.id for _, value in window.canvas.rects()}
+    assert not window.scroll.isAncestorOf(window.all_day_canvas)
+    assert window.all_day_canvas.mapTo(window, QPoint()).y() == before
     window.ensure_event_visible(source.id)
-    assert bar.value() == before
+    assert bar.maximum() == bar.value() == 0
+    assert (window.canvas.start_hour, window.canvas.end_hour, window.canvas.hour_height) == axis
 
 
 @pytest.mark.parametrize("origin", ["direct", "header", "canvas", "month", "all_day_canvas"])

@@ -522,7 +522,6 @@ class CalendarCanvas(QWidget):
         self._drag_press_global = None
         self._drag_moved = False
         self._preserving_drag = 0
-        self._expanded_hours = None
         self._drag_edges = CalendarDragEdges(self)
         self.preferences = Preferences()
         self.gutter = calendar_gutter(self.preferences)
@@ -538,7 +537,6 @@ class CalendarCanvas(QWidget):
         self.cancel_confirmation()
         if tuple(days) != tuple(self.days) and not self._preserving_drag:
             self.cancel_drag()
-            self._expanded_hours = None
         self.days, self.events = days, events
         self.hover_time = None
         self.calendars = {c.id: c for c in calendars}
@@ -772,6 +770,7 @@ class CalendarCanvas(QWidget):
         self.hover_time = None
         if active:
             self.drag_cancelled.emit()
+            self._refit()
             self.update()
         return active
 
@@ -789,13 +788,12 @@ class CalendarCanvas(QWidget):
 
     @contextmanager
     def preserve_drag(self):
-        """Refresh dates without replacing the mouse gesture or its time scale."""
+        """Refresh dates without replacing the mouse gesture or pointer clock."""
         if self.drag is None:
             yield
             return
         names = ('drag', 'ghost', '_deferred_selection', '_drag_pointer', '_drag_global', '_drag_press_global',
-                 '_drag_moved', 'gesture_modifiers', 'start_hour', 'end_hour', 'hour_height',
-                 '_expanded_hours')
+                 '_drag_moved', 'gesture_modifiers', 'start_hour', 'end_hour', 'hour_height')
         saved = {name: getattr(self, name) for name in names}
         before = self.position(QPointF(self.mapFromGlobal(self._drag_global.toPoint())), endpoint=True)[1]
         self._preserving_drag += 1
@@ -809,6 +807,7 @@ class CalendarCanvas(QWidget):
                 parent = area.parentWidget()
                 if parent is not None and parent.layout() is not None:
                     parent.layout().activate()
+            self._apply_time_axis(self.start_hour, self.end_hour)
             after = self.position(QPointF(self.mapFromGlobal(self._drag_global.toPoint())), endpoint=True)[1]
             kind, item, origin, (day, minute) = self.drag
             if kind == 'move':
@@ -818,21 +817,37 @@ class CalendarCanvas(QWidget):
             self.invalidate_geometry()
 
     def extend_drag_hours(self, direction):
-        """Grow the current axis without changing its scale or querying events."""
+        """Fit an extra hour into the viewport without querying events."""
         if not self.drag:
             return False
         first = max(0, self.start_hour - 1) if direction < 0 else self.start_hour
         last = min(24, self.end_hour + 1) if direction > 0 else self.end_hour
         if (first, last) == (self.start_hour, self.end_hour):
             return False
-        self.start_hour, self.end_hour = first, last
-        self._expanded_hours = first, last
-        self.invalidate_geometry()
-        height = math.ceil(self.time_top + (last - first) * self.hour_height + 20)
-        self.setMinimumHeight(height)
-        self.resize(self.width(), max(height, self.height()))
-        self.update()
+        self._apply_time_axis(first, last)
         return True
+
+    def _apply_time_axis(self, first, last):
+        """Apply numeric bounds at the current viewport size, with no event scan."""
+        area = next((area for area in self._drag_edges.scroll_areas(self)
+                     if area.widget() is self), None)
+        height = (max(1, area.viewport().height() - 1) if area is not None else
+                  self._viewport_height if self._viewport_height is not None else self.height())
+        available = max(1, height - self.time_top - 20)
+        hour_height = available / max(1, last - first)
+        previous = self.start_hour, self.end_hour, self.hour_height, self.minimumHeight()
+        self.start_hour, self.end_hour, self.hour_height = first, last, hour_height
+        self.setMinimumHeight(math.ceil(self.time_top + available + 20))
+        if area is not None:
+            # Shrinking an old tall canvas must take effect in this event,
+            # before any modal editor starts its nested event loop.
+            area.verticalScrollBar().setValue(0)
+            self.resize(self.width(), max(self.minimumHeight(), area.viewport().height()))
+        changed = previous != (first, last, hour_height, self.minimumHeight())
+        if changed:
+            self.invalidate_geometry()
+            self.update()
+        return changed
 
     def copy_badge_rect(self):
         if (self.placement_active or self.occurrence_picking_active or not self.drag or not self.ghost or self.drag[0] == 'create'
@@ -893,9 +908,19 @@ class CalendarCanvas(QWidget):
             self.fit_to_viewport(self._viewport_height, self.full_day)
 
     def fit_to_viewport(self, height, full_day=False):
-        self._viewport_height = max(1, int(height))
+        area = next((area for area in self._drag_edges.scroll_areas(self)
+                     if area.widget() is self), None)
+        self._viewport_height = max(1, area.viewport().height() - 1 if area is not None else int(height))
         self.full_day = bool(full_day)
         if self.drag:
+            if not self._preserving_drag:
+                before = self.position(QPointF(self.mapFromGlobal(self._drag_global.toPoint())), endpoint=True)[1]
+                if self._apply_time_axis(self.start_hour, self.end_hour):
+                    after = self.position(QPointF(self.mapFromGlobal(self._drag_global.toPoint())), endpoint=True)[1]
+                    kind, item, origin, (day, minute) = self.drag
+                    if kind == 'move':
+                        self.drag = kind, item, origin, (day, minute + after - before)
+                    self.update_drag_preview()
             return
         key = (self._viewport_height, self.full_day, _surface_geometry_preferences(self.preferences),
                self.preferences.visible_start_hour, self.preferences.visible_end_hour, tuple(self.days),
@@ -904,9 +929,6 @@ class CalendarCanvas(QWidget):
         if key == getattr(self, '_fit_key', None) and geometry == self._fit_geometry:
             return
         first, last = (0, 24) if full_day else (self.preferences.visible_start_hour, self.preferences.visible_end_hour)
-        if self._expanded_hours is not None:
-            first = min(first, self._expanded_hours[0])
-            last = max(last, self._expanded_hours[1])
         if not full_day:
             zone = local_zone()
             for events in (self.events, self.preview_events):
@@ -923,14 +945,7 @@ class CalendarCanvas(QWidget):
                             end_min = min(1440, start_min + 15)
                         first = min(first, max(0, math.floor(start_min / 60)))
                         last = max(last, min(24, math.ceil(end_min / 60)))
-        previous = self.start_hour, self.end_hour, self.hour_height
-        self.start_hour, self.end_hour = first, last
-        hours = max(1, last - first)
-        self.hour_height = max(24 * display_scale(self), (self._viewport_height - self.time_top - 20) / hours)
-        if previous != (first, last, self.hour_height):
-            self.invalidate_geometry()
-        self.setMinimumHeight(math.ceil(self.time_top + hours * self.hour_height + 20))
-        if previous != (first, last, self.hour_height):
+        if self._apply_time_axis(first, last):
             self.hits = self.rects()
         self._fit_key = key
         self._fit_geometry = self.start_hour, self.end_hour, self.hour_height, self.minimumHeight()
@@ -941,9 +956,6 @@ class CalendarCanvas(QWidget):
             return
         previous = self.preferences
         self.preferences = preferences
-        if ((preferences.visible_start_hour, preferences.visible_end_hour)
-                != (previous.visible_start_hour, previous.visible_end_hour)):
-            self._expanded_hours = None
         if (_surface_geometry_preferences(preferences) != _surface_geometry_preferences(previous)
                 or (preferences.visible_start_hour, preferences.visible_end_hour)
                 != (previous.visible_start_hour, previous.visible_end_hour)):
@@ -1023,15 +1035,17 @@ class CalendarCanvas(QWidget):
                  align=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             p.setPen(QPen(colors.line, 1))
             p.drawLine(0, self.time_top, self.width(), self.time_top)
+        label_step = next((step for step in (1, 2, 3, 4, 6, 12, 24)
+                           if step * self.hour_height >= 22 * scale), 24)
         for hour in range(self.start_hour, self.end_hour + 1):
             y = self.time_top + (hour - self.start_hour) * self.hour_height
             p.setPen(QPen(colors.line, 1))
             p.drawLine(QPointF(self.gutter, y), QPointF(self.width(), y))
-            if hour and hour < 24:
+            if hour and hour < 24 and hour % label_step == 0:
                 label = self.preferences.format_time(time(hour))
                 text(p, axis_label_rect(self.gutter, max(0, y - 11 * scale), 22 * scale, scale), label, colors.muted, AXIS_SIZE,
                      align=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if hour < self.end_hour:
+            if hour < self.end_hour and self.hour_height >= 28 * scale:
                 p.setPen(QPen(colors.line, 1, Qt.PenStyle.DotLine))
                 p.drawLine(QPointF(self.gutter, y + self.hour_height / 2), QPointF(self.width(), y + self.hour_height / 2))
         current_point = None
@@ -1356,6 +1370,7 @@ class CalendarCanvas(QWidget):
             self.gesture_modifiers = event.modifiers()
             self.update_drag_preview(event.position())
         drag, ghost = self.drag, self.ghost
+        values = self.resolved_gesture_range(drag[0], drag[1], ghost) if drag and ghost else None
         self.drag = self.ghost = None
         self._drag_pointer = None
         self._drag_global = None
@@ -1363,10 +1378,10 @@ class CalendarCanvas(QWidget):
         self._drag_moved = False
         self.hover_time = None
         deferred, self._deferred_selection = self._deferred_selection, None
+        self._refit()
         if drag:
             kind, item, _, (day, minute) = drag
             if ghost:
-                values = self.resolved_gesture_range(kind, item, ghost)
                 if values is not None:
                     start, end = values
                     if kind == 'create':

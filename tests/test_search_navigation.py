@@ -210,27 +210,34 @@ def test_ctrl_click_search_multiselection_and_delete_use_same_calendar_selection
     assert len(store.history()) == 2
 
 
-def test_all_day_search_selection_highlights_pinned_chip_while_grid_is_scrolled(workspace):
+@pytest.mark.parametrize('full_day', [False, True], ids=['preferred-hours', 'full-day'])
+def test_all_day_search_selection_highlights_pinned_chip_without_scrolling_timed_grid(workspace, full_day):
     app, window, _, _ = workspace
     midnight = START.replace(hour=0)
     event = Event('all-day-search', 'local', 'Needle all-day event', midnight,
                   midnight + timedelta(days=1), all_day=True)
     window.apply_events('Create all-day search target', [event])
     window.resize(window.minimumWidth(), window.minimumHeight())
-    if not window.full_day:
+    if window.full_day != full_day:
         window.toggle_full_day()
+    window.fit_calendar()
     app.processEvents()
     bar = window.scroll.verticalScrollBar()
-    bar.setValue(9 * 64)
-    before = bar.value()
-    assert before > 0
+    axis = window.canvas.start_hour, window.canvas.end_hour, window.canvas.hour_height
+    expected = (0, 24) if full_day else (window.preferences.visible_start_hour,
+                                       window.preferences.visible_end_hour)
+    assert axis[:2] == expected
+    assert bar.maximum() == bar.value() == 0
     search(window)
     QTest.keyClick(window.search, Qt.Key.Key_Down)
     rect = next(rect for rect, value in window.all_day_canvas.rects() if value.id == event.id)
     assert window.all_day_canvas.isVisible()
     assert rect.top() >= 0 and rect.bottom() <= window.all_day_canvas.height()
     assert event.id in window.all_day_canvas.selected_ids
-    assert bar.value() == before
+    assert event.id not in {value.id for _, value in window.canvas.rects()}
+    assert not window.scroll.isAncestorOf(window.all_day_canvas)
+    assert bar.maximum() == bar.value() == 0
+    assert (window.canvas.start_hour, window.canvas.end_hour, window.canvas.hour_height) == axis
     assert window.selected_id == event.id and window.selected_day == event.start.date()
     assert window.results.hasFocus() and window.search.text() == 'Needle'
 

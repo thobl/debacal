@@ -557,7 +557,7 @@ class WorkspaceTests(unittest.TestCase):
         QTest.keyClick(self.window.canvas, Qt.Key.Key_G)
         self.assertEqual(self.window.anchor, original + timedelta(days=7))
 
-    def test_arrow_selection_preserves_scroll_for_visible_events(self):
+    def test_arrow_selection_preserves_fitted_range_for_visible_events(self):
         start = datetime(2026, 11, 4, 10, tzinfo=ZONE)
         events = [Event(str(i), 'local', f'Meeting {i}', start + timedelta(hours=i),
                         start + timedelta(hours=i + 1)) for i in range(2)]
@@ -565,14 +565,17 @@ class WorkspaceTests(unittest.TestCase):
         self.window.select_event('0')
         self.app.processEvents()
         scrollbar = self.window.scroll.verticalScrollBar()
-        scrollbar.setValue(8 * self.window.canvas.hour_height)
-        original = scrollbar.value()
+        original = (self.window.canvas.start_hour, self.window.canvas.end_hour,
+                    self.window.canvas.hour_height)
+        self.assertEqual(scrollbar.maximum(), 0)
         self.window.select_by_arrow('down')
         self.app.processEvents()
         self.assertEqual(self.window.selected_id, '1')
-        self.assertEqual(scrollbar.value(), original)
+        self.assertEqual(scrollbar.value(), 0)
+        self.assertEqual((self.window.canvas.start_hour, self.window.canvas.end_hour,
+                          self.window.canvas.hour_height), original)
 
-    def test_arrow_selection_scrolls_only_enough_to_show_hidden_event(self):
+    def test_arrow_selection_reveals_late_event_in_fitted_full_day_without_scrolling(self):
         if not self.window.full_day:
             self.window.toggle_full_day()
         self.window.scroll.setMaximumHeight(300)
@@ -581,14 +584,19 @@ class WorkspaceTests(unittest.TestCase):
         self.window.apply_events('Create late event', [event])
         self.app.processEvents()
         scrollbar = self.window.scroll.verticalScrollBar()
-        scrollbar.setValue(0)
+        self.assertEqual((self.window.canvas.start_hour, self.window.canvas.end_hour), (0, 24))
+        self.assertEqual(scrollbar.maximum(), 0)
+        original_scale = self.window.canvas.hour_height
         self.window.select_by_arrow('down')
         self.app.processEvents()
         rect = next(rect for rect, item in self.window.canvas.rects() if item.id == 'late')
-        minimum = rect.bottom() - self.window.scroll.viewport().height()
-        self.assertGreater(scrollbar.value(), 0)
-        self.assertGreaterEqual(scrollbar.value(), minimum)
-        self.assertLessEqual(scrollbar.value(), minimum + 40)
+        self.assertEqual(self.window.selected_id, 'late')
+        self.assertGreaterEqual(rect.top(), 0)
+        self.assertLessEqual(rect.bottom(), self.window.scroll.viewport().height())
+        self.assertEqual(scrollbar.maximum(), 0)
+        self.assertEqual(scrollbar.value(), 0)
+        self.assertEqual((self.window.canvas.start_hour, self.window.canvas.end_hour), (0, 24))
+        self.assertEqual(self.window.canvas.hour_height, original_scale)
 
     def test_sunday_start_aligns_week_month_and_mini_calendar(self):
         self.window.preferences = Preferences(start_weekday=6, date_format='iso', time_format='24h')

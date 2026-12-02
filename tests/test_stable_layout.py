@@ -81,15 +81,17 @@ def test_select_clear_and_long_candidate_switch_keep_identical_calendar_geometry
     assert geometry(window) == baseline
 
 
-def test_small_full_day_view_keeps_necessary_scrollbar_without_selection_oscillation(workspace):
+def test_small_full_day_view_scales_without_scrolling_or_selection_oscillation(workspace):
     window, _, app, short, long = workspace
     window.resize(window.minimumWidth(), window.minimumHeight())
     window.full_day = True
     window.fit_calendar()
     settle(app)
     baseline = geometry(window)
-    assert window.scroll.verticalScrollBar().isVisible()
-    assert window.scroll.verticalScrollBar().maximum() > 0
+    assert not window.scroll.verticalScrollBar().isVisible()
+    assert window.scroll.verticalScrollBar().maximum() == 0
+    assert (window.canvas.start_hour, window.canvas.end_hour) == (0, 24)
+    assert window.canvas.minimumHeight() <= window.scroll.viewport().height()
     assert not window.scroll.horizontalScrollBar().isVisible()
     for event in (short, long):
         window.select_event(event.id)

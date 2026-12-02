@@ -84,8 +84,9 @@ def test_adaptive_hours_fit_viewport_and_position_returns_actual_clock(surfaces)
     assert widget.position(QPointF(x, -500)) == (2, 8 * 60)
     assert widget.position(QPointF(x, 10000), endpoint=True) == (2, 18 * 60)
     widget.fit_to_viewport(100, full_day=True)
-    assert (widget.start_hour, widget.end_hour, widget.hour_height) == (0, 24, 24)
-    assert widget.minimumHeight() == 24 * 24 + 20
+    assert (widget.start_hour, widget.end_hour) == (0, 24)
+    assert widget.hour_height == pytest.approx(80 / 24)
+    assert widget.minimumHeight() == 100
 
 
 def test_actual_timed_events_expand_hours_and_all_day_stays_on_fixed_surface(surfaces):
