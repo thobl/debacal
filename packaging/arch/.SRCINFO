@@ -1,6 +1,6 @@
 pkgbase = debacal
 	pkgdesc = Local-first desktop calendar with CalDAV sync and flexible event series
-	pkgver = 0.1.12
+	pkgver = 0.1.13
 	pkgrel = 1
 	url = https://github.com/thobl/debacal
 	arch = any
@@ -29,7 +29,7 @@ pkgbase = debacal
 	optdepends = gnome-keyring: secure password storage with Secret Service
 	optdepends = kwallet: secure password storage in Plasma
 	optdepends = python-dbus: KWallet keyring backend support
-	source = debacal-0.1.12.tar.gz::https://github.com/thobl/debacal/releases/download/v0.1.12/debacal-0.1.12.tar.gz
-	sha256sums = 302c75495477131d4c6d23304d09668563f847897c2a460d747b0bcccf8f5649
+	source = debacal-0.1.13.tar.gz::https://github.com/thobl/debacal/releases/download/v0.1.13/debacal-0.1.13.tar.gz
+	sha256sums = ac97d704ab389c547a4fb8019f3c87669179ae9e9361a66abaab850fb5082fe0
 
 pkgname = debacal

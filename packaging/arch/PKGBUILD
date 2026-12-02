@@ -1,6 +1,6 @@
 # Maintainer: thobl (https://github.com/thobl)
 pkgname=debacal
-pkgver=0.1.12
+pkgver=0.1.13
 pkgrel=1
 pkgdesc='Local-first desktop calendar with CalDAV sync and flexible event series'
 arch=('any')
@@ -27,7 +27,7 @@ optdepends=(
 )
 source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/${pkgname}-${pkgver}.tar.gz")
 # Filled from the final release source archive; this recipe is excluded from it.
-sha256sums=('302c75495477131d4c6d23304d09668563f847897c2a460d747b0bcccf8f5649')
+sha256sums=('ac97d704ab389c547a4fb8019f3c87669179ae9e9361a66abaab850fb5082fe0')
 
 build() {
   cd "${srcdir}/${pkgname}-${pkgver}"
