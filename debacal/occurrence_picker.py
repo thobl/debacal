@@ -85,6 +85,7 @@ class CalendarOccurrencePicker(QObject):
         self.selected_id = None
         self.preview = []
         self.events = {}
+        self._drag_event = None
         self.hidden_sources = set()
         if dialog.original:
             self.hidden_sources.add(dialog.original.series_id or dialog.original.id)
@@ -101,6 +102,7 @@ class CalendarOccurrencePicker(QObject):
             self.index.upsert(reidentify_series(before, identity, identity))
 
     def changed(self):
+        self.release_drag_event()
         self.rebuild()
         self.preview = []
         self.window._surface_data_key = None
@@ -122,7 +124,18 @@ class CalendarOccurrencePicker(QObject):
         return values, colors
 
     def event_by_id(self, identity):
-        return self.events.get(identity)
+        event = self.events.get(identity)
+        if event is None and self._drag_event is not None and self._drag_event.id == identity:
+            event = self._drag_event
+        return event
+
+    def retain_drag_event(self, event):
+        """Keep one authorized draft occurrence while its source leaves view."""
+        if event is not None and (current := self.event_by_id(event.id)) is not None:
+            self._drag_event = current
+
+    def release_drag_event(self):
+        self._drag_event = None
 
     def select(self, identity):
         self.selected_id = identity if identity in self.events else None
@@ -182,10 +195,15 @@ class CalendarOccurrencePicker(QObject):
             self.window.report_error(self.dialog.error.text(), title='Cannot add occurrence')
 
     def move(self, event, start, end):
-        if event is None or event.id not in self.events:
+        if event is None or self.event_by_id(event.id) is None:
             return
-        if not self.dialog.edit_calendar_occurrence(event, start, end):
-            self.window.report_error(self.dialog.error.text(), title='Cannot change occurrence')
+        try:
+            if not self.dialog.edit_calendar_occurrence(event, start, end):
+                self.window.report_error(self.dialog.error.text(), title='Cannot change occurrence')
+        finally:
+            self.release_drag_event()
+            self.preview = []
+            self.window.render_placement()
 
     def drag_preview(self, identity, start, end):
         event = self.event_by_id(identity)
@@ -193,6 +211,7 @@ class CalendarOccurrencePicker(QObject):
         self.window.render_placement()
 
     def finish(self):
+        self.release_drag_event()
         self.loop.quit()
 
     def abort(self, *_args):

@@ -164,6 +164,10 @@ class WorkspaceChrome:
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.canvas = CalendarCanvas()
         self.canvas.fixed_all_day = True
+        for surface in (self.canvas, self.all_day_canvas):
+            surface.drag_period_requested.connect(
+                lambda direction, source=surface: self.navigate_drag_period(direction, source))
+            surface.drag_cancelled.connect(self.clear_drag_preview)
         self.scroll.setWidget(self.canvas)
         week_layout.addWidget(self.scroll, 1)
         self.stack.addWidget(week)

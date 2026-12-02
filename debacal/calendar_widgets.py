@@ -1,5 +1,6 @@
 """Paint-only calendar surfaces: visible events are cheap; gestures commit on release."""
 from dataclasses import replace
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta, timezone
 from bisect import bisect_left, bisect_right
 from time import monotonic
@@ -8,7 +9,7 @@ from functools import lru_cache
 from types import SimpleNamespace
 import math
 
-from PySide6.QtCore import Qt, QRectF, QPointF, Signal
+from PySide6.QtCore import Qt, QEvent, QRectF, QPointF, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFontMetricsF
 from PySide6.QtWidgets import QWidget, QMenu, QApplication
 
@@ -22,6 +23,7 @@ from .calendar_appearance import weekend_text, weekend_fill
 from .fonts import ui_font
 from .event_duration import add_elapsed, elapsed_duration, end_for
 from .date_time_fields import format_duration
+from .drag_edges import CalendarDragEdges
 
 # Default aliases remain available to standalone painter callers. Live surfaces
 # resolve their own preferences through paint_colors rather than mutating these.
@@ -53,9 +55,12 @@ def set_occurrence_picking(widget, ids=None):
     widget.occurrence_picking_active = active
     widget.occurrence_picking_ids = identities
     widget._placement_consumed = False
-    for name in ('drag', 'ghost', '_deferred_selection', '_drag_pointer', 'hover_time', '_occurrence_resize'):
-        if hasattr(widget, name):
-            setattr(widget, name, None)
+    if not getattr(widget, '_preserving_drag', False):
+        if hasattr(widget, 'cancel_drag'):
+            widget.cancel_drag()
+        for name in ('drag', 'ghost', '_deferred_selection', '_drag_pointer', 'hover_time', '_occurrence_resize'):
+            if hasattr(widget, name):
+                setattr(widget, name, None)
     if hasattr(widget, 'cancel_confirmation'):
         widget.cancel_confirmation()
         widget._recent_confirmation = None
@@ -478,6 +483,8 @@ class CalendarCanvas(QWidget):
     gesture_started = Signal(str)
     gesture_rejected = Signal(str)
     drag_preview_requested = Signal(str, object, object, object)
+    drag_period_requested = Signal(int)
+    drag_cancelled = Signal()
     placement_moved = Signal(object)
     placement_confirmed = Signal(object)
     context_requested = Signal(str, object)
@@ -511,6 +518,12 @@ class CalendarCanvas(QWidget):
         self.ghost = None
         self.hover_time = None
         self._drag_pointer = None
+        self._drag_global = None
+        self._drag_press_global = None
+        self._drag_moved = False
+        self._preserving_drag = 0
+        self._expanded_hours = None
+        self._drag_edges = CalendarDragEdges(self)
         self.preferences = Preferences()
         self.gutter = calendar_gutter(self.preferences)
         self.gesture_modifiers = Qt.KeyboardModifier.NoModifier
@@ -523,6 +536,9 @@ class CalendarCanvas(QWidget):
 
     def set_data(self, days, events, calendars):
         self.cancel_confirmation()
+        if tuple(days) != tuple(self.days) and not self._preserving_drag:
+            self.cancel_drag()
+            self._expanded_hours = None
         self.days, self.events = days, events
         self.hover_time = None
         self.calendars = {c.id: c for c in calendars}
@@ -735,6 +751,8 @@ class CalendarCanvas(QWidget):
         return True
 
     def hideEvent(self, event):
+        if hasattr(self, '_drag_edges'):
+            self.cancel_drag()
         self.cancel_confirmation()
         self._recent_confirmation = None
         self._hovered_event_id = None
@@ -743,6 +761,78 @@ class CalendarCanvas(QWidget):
     def set_drag_modifiers(self, modifiers):
         self.gesture_modifiers = modifiers
         self.update()
+
+    def cancel_drag(self):
+        active = self.drag is not None
+        self._drag_edges.stop()
+        self.drag = self.ghost = self._deferred_selection = None
+        self._drag_pointer = self._drag_global = None
+        self._drag_press_global = None
+        self._drag_moved = False
+        self.hover_time = None
+        if active:
+            self.drag_cancelled.emit()
+            self.update()
+        return active
+
+    def drag_kind(self):
+        return self.drag[0] if self.drag else None
+
+    def drag_event(self):
+        return self.drag[1] if self.drag else None
+
+    def event(self, event):
+        if (event.type() in (QEvent.Type.UngrabMouse, QEvent.Type.WindowDeactivate)
+                and hasattr(self, '_drag_edges') and not self._preserving_drag):
+            self.cancel_drag()
+        return QWidget.event(self, event)
+
+    @contextmanager
+    def preserve_drag(self):
+        """Refresh dates without replacing the mouse gesture or its time scale."""
+        if self.drag is None:
+            yield
+            return
+        names = ('drag', 'ghost', '_deferred_selection', '_drag_pointer', '_drag_global', '_drag_press_global',
+                 '_drag_moved', 'gesture_modifiers', 'start_hour', 'end_hour', 'hour_height',
+                 '_expanded_hours')
+        saved = {name: getattr(self, name) for name in names}
+        before = self.position(QPointF(self.mapFromGlobal(self._drag_global.toPoint())), endpoint=True)[1]
+        self._preserving_drag += 1
+        try:
+            yield
+        finally:
+            self._preserving_drag -= 1
+            for name, value in saved.items():
+                setattr(self, name, value)
+            for area in self._drag_edges.scroll_areas(self):
+                parent = area.parentWidget()
+                if parent is not None and parent.layout() is not None:
+                    parent.layout().activate()
+            after = self.position(QPointF(self.mapFromGlobal(self._drag_global.toPoint())), endpoint=True)[1]
+            kind, item, origin, (day, minute) = self.drag
+            if kind == 'move':
+                # All-day rows above the grid can change height in the next
+                # week. Compensate that layout shift, not the user's movement.
+                self.drag = kind, item, origin, (day, minute + after - before)
+            self.invalidate_geometry()
+
+    def extend_drag_hours(self, direction):
+        """Grow the current axis without changing its scale or querying events."""
+        if not self.drag:
+            return False
+        first = max(0, self.start_hour - 1) if direction < 0 else self.start_hour
+        last = min(24, self.end_hour + 1) if direction > 0 else self.end_hour
+        if (first, last) == (self.start_hour, self.end_hour):
+            return False
+        self.start_hour, self.end_hour = first, last
+        self._expanded_hours = first, last
+        self.invalidate_geometry()
+        height = math.ceil(self.time_top + (last - first) * self.hour_height + 20)
+        self.setMinimumHeight(height)
+        self.resize(self.width(), max(height, self.height()))
+        self.update()
+        return True
 
     def copy_badge_rect(self):
         if (self.placement_active or self.occurrence_picking_active or not self.drag or not self.ghost or self.drag[0] == 'create'
@@ -814,6 +904,9 @@ class CalendarCanvas(QWidget):
         if key == getattr(self, '_fit_key', None) and geometry == self._fit_geometry:
             return
         first, last = (0, 24) if full_day else (self.preferences.visible_start_hour, self.preferences.visible_end_hour)
+        if self._expanded_hours is not None:
+            first = min(first, self._expanded_hours[0])
+            last = max(last, self._expanded_hours[1])
         if not full_day:
             zone = local_zone()
             for events in (self.events, self.preview_events):
@@ -848,6 +941,9 @@ class CalendarCanvas(QWidget):
             return
         previous = self.preferences
         self.preferences = preferences
+        if ((preferences.visible_start_hour, preferences.visible_end_hour)
+                != (previous.visible_start_hour, previous.visible_end_hour)):
+            self._expanded_hours = None
         if (_surface_geometry_preferences(preferences) != _surface_geometry_preferences(previous)
                 or (preferences.visible_start_hour, preferences.visible_end_hour)
                 != (previous.visible_start_hour, previous.visible_end_hour)):
@@ -1116,9 +1212,13 @@ class CalendarCanvas(QWidget):
         if event.button() != Qt.MouseButton.LeftButton or not self.days:
             return
         self.cancel_confirmation()
+        self._drag_edges.stop()
+        self._drag_moved = False
         point = event.position()
         self.hover_time = None
         self._drag_pointer = point
+        self._drag_global = QPointF(event.globalPosition())
+        self._drag_press_global = QPointF(event.globalPosition())
         day = self.day_at(point)
         if day is None:
             return
@@ -1166,6 +1266,7 @@ class CalendarCanvas(QWidget):
     def mouseMoveEvent(self, event):
         point = event.position()
         self._drag_pointer = point
+        self._drag_global = QPointF(event.globalPosition())
         if self.placement_active:
             self.hover_time = None
             target = self.placement_target(point)
@@ -1199,12 +1300,22 @@ class CalendarCanvas(QWidget):
                 self.setToolTip('')
             self.setCursor(Qt.CursorShape.SizeVerCursor if hit and point.y() > hit[0].bottom() - 7 and not hit[1].all_day else Qt.CursorShape.ArrowCursor)
             return
-        if (point - self.drag[2]).manhattanLength() < 5:
+        if not self._drag_moved and (point - self.drag[2]).manhattanLength() < 5:
             if self.drag[0] == 'create' and self.ghost is None:
                 day = self.day_at(point)
                 self.hover_time = self.position(point) if day is not None and point.y() >= self.time_top and not self.hit(point) else None
                 self.update()
             return
+        self._drag_moved = True
+        self.update_drag_preview(point)
+        self._drag_edges.update()
+
+    def update_drag_preview(self, point=None):
+        if not self.drag or not self._drag_moved or not self.days:
+            return
+        if point is None:
+            point = QPointF(self.mapFromGlobal(self._drag_global.toPoint()))
+        self._drag_pointer = point
         kind, item, origin, (old_day, old_min) = self.drag
         day, minute = self.position(point, endpoint=True)
         if kind == 'create':
@@ -1222,7 +1333,7 @@ class CalendarCanvas(QWidget):
             self.ghost = (day, start_min, start_min + duration)
         if kind != 'create' and self.ghost:
             if values := self.resolved_gesture_range(kind, item, self.ghost):
-                self.drag_preview_requested.emit(item.id, *values, event.modifiers())
+                self.drag_preview_requested.emit(item.id, *values, self.gesture_modifiers)
         self.update()
 
     def leaveEvent(self, event):
@@ -1240,9 +1351,16 @@ class CalendarCanvas(QWidget):
             return
         if self.release_confirmation(event):
             return
+        self._drag_edges.stop()
+        if self.drag and self._drag_moved:
+            self.gesture_modifiers = event.modifiers()
+            self.update_drag_preview(event.position())
         drag, ghost = self.drag, self.ghost
         self.drag = self.ghost = None
         self._drag_pointer = None
+        self._drag_global = None
+        self._drag_press_global = None
+        self._drag_moved = False
         self.hover_time = None
         deferred, self._deferred_selection = self._deferred_selection, None
         if drag:
@@ -1273,6 +1391,10 @@ class CalendarCanvas(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         self.cancel_confirmation()
+        self._drag_edges.stop()
+        self._drag_global = None
+        self._drag_press_global = None
+        self._drag_moved = False
         self.drag = self.ghost = None
         self._deferred_selection = None
         self._drag_pointer = None
@@ -1842,6 +1964,10 @@ class MonthCanvas(QWidget):
 
 class AllDayCanvas(MonthCanvas):
     """Fixed week lanes, with one connected bar per all-day occurrence."""
+    drag_period_requested = Signal(int)
+    drag_cancelled = Signal()
+    gesture_rejected = Signal(str)
+
     gutter = 62
     lane_height = 27
 
@@ -1849,8 +1975,57 @@ class AllDayCanvas(MonthCanvas):
         super().__init__(parent)
         self.days = []
         self.gutter = calendar_gutter(self.preferences)
+        self._preserving_drag = 0
+        self._drag_moved = False
+        self._drag_global = self._drag_press_global = None
+        self._drag_min_height = 0
+        self._drag_edges = CalendarDragEdges(self, vertical=False)
         self.setMinimumHeight(0)
         self.setFixedHeight(35)
+
+    event = CalendarCanvas.event
+
+    def drag_kind(self):
+        if self.drag is None:
+            return None
+        return 'resize' if self._occurrence_resize else 'move'
+
+    def drag_event(self):
+        return self.drag[0] if self.drag else None
+
+    def cancel_drag(self):
+        active = self.drag is not None
+        self._drag_edges.stop()
+        self.drag = self.ghost = self._deferred_selection = None
+        self._drag_pointer = self._drag_global = self._drag_press_global = None
+        self._drag_moved = self._occurrence_resize = False
+        restore_height = bool(self._drag_min_height)
+        self._drag_min_height = 0
+        if restore_height:
+            self._resize_lanes()
+        if active:
+            self.drag_cancelled.emit()
+            self.update()
+        return active
+
+    @contextmanager
+    def preserve_drag(self):
+        """Keep the source and pressed date while a drag changes the week."""
+        if self.drag is None:
+            yield
+            return
+        names = ('drag', 'ghost', '_deferred_selection', '_drag_pointer', '_drag_global',
+                 '_drag_press_global', '_drag_moved', 'gesture_modifiers',
+                 '_occurrence_resize', '_drag_min_height')
+        saved = {name: getattr(self, name) for name in names}
+        self._preserving_drag += 1
+        try:
+            yield
+        finally:
+            self._preserving_drag -= 1
+            for name, value in saved.items():
+                setattr(self, name, value)
+            self._resize_lanes()
 
     def _lanes(self, events):
         if not self.days:
@@ -1882,13 +2057,16 @@ class AllDayCanvas(MonthCanvas):
     def _resize_lanes(self):
         lanes = self._lanes(self.events)
         count = max((entry[1] + 1 for entry in lanes), default=1)
-        self.setFixedHeight(count * self.lane_height + math.ceil(8 * display_scale(self)))
+        height = count * self.lane_height + math.ceil(8 * display_scale(self))
+        self.setFixedHeight(max(height, self._drag_min_height if self.drag else 0))
 
     def week_at(self, point):
         return None
 
     def set_data(self, days, events, calendars):
         self.cancel_confirmation()
+        if tuple(days) != tuple(self.days) and not self._preserving_drag:
+            self.cancel_drag()
         self.days, self.events = list(days), list(events)
         self.calendars = {calendar.id: calendar for calendar in calendars}
         self.data_changed()
@@ -1989,8 +2167,8 @@ class AllDayCanvas(MonthCanvas):
     def mouseDoubleClickEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        self.cancel_drag()
         self.cancel_confirmation()
-        self.drag = self.ghost = self._deferred_selection = None
         if self._placement_consumed:
             self._placement_consumed = False
             return
@@ -2011,8 +2189,26 @@ class AllDayCanvas(MonthCanvas):
         self.day_selected.emit(day)
         self.create_all_day_requested.emit(at(day), at(day + timedelta(days=1)))
 
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.cancel_drag()
+            self._gesture_error = None
+        super().mousePressEvent(event)
+        if self.drag:
+            self._drag_global = self._drag_press_global = event.globalPosition()
+            self._drag_min_height = self.height()
+
     def mouseMoveEvent(self, event):
-        if self.drag or self.placement_active or self.occurrence_picking_active or self._confirm_pressed:
+        if self.drag:
+            self._drag_pointer = event.position()
+            self._drag_global = event.globalPosition()
+            self.gesture_modifiers = event.modifiers()
+            if not self._drag_moved and (event.position() - self.drag[1]).manhattanLength() < 5:
+                return
+            self._drag_moved = True
+            self.update_drag_preview(event.position())
+            self._drag_edges.update()
+        elif self.placement_active or self.occurrence_picking_active or self._confirm_pressed:
             super().mouseMoveEvent(event)
         else:
             if self.confirmation_hover(event.position()):
@@ -2020,3 +2216,50 @@ class AllDayCanvas(MonthCanvas):
             hit = self.hit(event.position())
             self.setToolTip(event_tooltip(hit[1], self.preferences, self.calendars.get(hit[1].calendar_id)) if hit else
                             'Double-click to add an all-day event.')
+
+    def update_drag_preview(self, point=None):
+        if not self.drag or not self._drag_moved or not self.days:
+            return
+        if point is None:
+            point = QPointF(self.mapFromGlobal(self._drag_global.toPoint()))
+        self._drag_pointer = point
+        day = self.day_at(QPointF(min(max(self.gutter + 1, point.x()), self.width() - 1),
+                                 min(max(0, point.y()), self.height() - 1)))
+        if day is None:
+            return
+        item, _, origin = self.drag
+        try:
+            if self._occurrence_resize:
+                end = max(item.start + timedelta(days=1), at(day + timedelta(days=1)))
+                self.ghost = replace(item, end=end)
+            else:
+                target = item.start + timedelta(days=(day - origin).days)
+                self.ghost = replace(item, start=target, end=end_for(item, target))
+        except OverflowError:
+            # A valid visible day can still put a multi-day event's start or
+            # end outside the representable calendar. Keep the gesture so it
+            # can return to a valid date, but never commit the previous ghost.
+            self.ghost = None
+            message = 'The event would extend beyond the supported calendar dates.'
+            if message != getattr(self, '_gesture_error', None):
+                self.gesture_rejected.emit(message)
+            self._gesture_error = message
+            self.setToolTip(message)
+            self.update()
+            return
+        self._gesture_error = None
+        self.drag_preview_requested.emit(item.id, self.ghost.start, self.ghost.end, self.gesture_modifiers)
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        self._drag_edges.stop()
+        if self.drag and self._drag_moved:
+            self.gesture_modifiers = event.modifiers()
+            self.update_drag_preview(event.position())
+        super().mouseReleaseEvent(event)
+        self._drag_global = self._drag_press_global = None
+        self._drag_moved = self._occurrence_resize = False
+        self._drag_min_height = 0
+        self._resize_lanes()

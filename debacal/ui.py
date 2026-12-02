@@ -749,6 +749,10 @@ class MainWindow(WorkspaceChrome, QMainWindow):
         self.go_date(now().date())
 
     def navigate(self, direction):
+        if self.view in ('day', 'week'):
+            for source in (self.canvas, self.all_day_canvas):
+                if source.drag_kind() == 'move':
+                    return self.navigate_drag_period(direction, source)
         self._search_selection_active = False
         self._search_row_ids.clear()
         self.selection.clear()
@@ -767,6 +771,30 @@ class MainWindow(WorkspaceChrome, QMainWindow):
             self.anchor += shift
             self.selected_day += shift
         self.refresh()
+
+    def navigate_drag_period(self, direction, source=None):
+        """Page an event move without replacing its source selection or grab."""
+        source = self.canvas if source is None else source
+        if (self._closed or self.view not in ('day', 'week') or direction not in (-1, 1)
+                or source not in (self.canvas, self.all_day_canvas) or source.drag_kind() != 'move'):
+            return False
+        shift = timedelta(days=direction * (7 if self.view == 'week' else 1))
+        try:
+            anchor, selected = self.anchor + shift, self.selected_day + shift
+            first = self.preferences.week_start(anchor) if self.view == 'week' else anchor
+            last = first + timedelta(days=6 if self.view == 'week' else 0)
+            # View queries have an exclusive midnight endpoint after the last
+            # day. Check it before changing either the calendar or the gesture.
+            last + timedelta(days=1)
+        except (OverflowError, ValueError):
+            return False
+        with source.preserve_drag():
+            if self.occurrence_picker:
+                self.occurrence_picker.retain_drag_event(source.drag_event())
+            self.anchor, self.selected_day = anchor, selected
+            self.refresh()
+        source.update_drag_preview()
+        return True
 
     @property
     def local_issues(self):
@@ -1272,7 +1300,7 @@ class MainWindow(WorkspaceChrome, QMainWindow):
 
     def move_event(self, event_id, start, end, scope=None, reference=None, copy=False):
         if self.occurrence_picker:
-            self.occurrence_picker.move(self.occurrence_picker.event_by_id(event_id), start, end)
+            self.occurrence_picker.move(reference or self.occurrence_picker.event_by_id(event_id), start, end)
             return
         event = reference or self.event_by_id(event_id)
         if event is None:
@@ -1337,6 +1365,7 @@ class MainWindow(WorkspaceChrome, QMainWindow):
     def clear_drag_preview(self):
         if self.occurrence_picker:
             self.occurrence_picker.preview = []
+            self.occurrence_picker.release_drag_event()
         self._drag_preview_events = []
         self._drag_preview_request = None
         self._drag_placement = None
@@ -2634,6 +2663,13 @@ class MainWindow(WorkspaceChrome, QMainWindow):
         self.ensure_event_visible(event.id)
 
     def eventFilter(self, obj, event):
+        if (event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape
+                and self.isActiveWindow() and not QApplication.activeModalWidget()
+                and not QApplication.activePopupWidget() and self.view in ('day', 'week')):
+            for source in (self.canvas, self.all_day_canvas):
+                if source.drag_kind() is not None:
+                    source.cancel_drag()
+                    return True
         if (self.occurrence_picker and event.type() == QEvent.Type.KeyPress
                 and not QApplication.activeModalWidget() and not QApplication.activePopupWidget()):
             if any(shortcut_matches(event, self.bindings.get(action, DEFAULT_DIALOG_BINDINGS[action]))
