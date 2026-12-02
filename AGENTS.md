@@ -3,8 +3,8 @@
 - Use Git commits for completed changes. The user requested this as the ongoing
   workflow. Make coherent commits, run appropriate checks, and stage only files
   related to the task; preserve unrelated user edits.
-- Keep the repository local unless the user explicitly requests a remote or a
-  push. No remote is configured for this workspace.
+- Push completed, committed changes to the configured GitHub remote by default,
+  unless the user explicitly requests local-only work.
 - Do not commit credentials, local planning notes, personal calendar exports,
   SQLite databases, sync mirrors, virtual environments, or editor backups.
 - Keep user-facing examples, mockups, and previews in the working directory,
